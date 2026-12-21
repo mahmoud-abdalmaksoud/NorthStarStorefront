@@ -1,0 +1,105 @@
+<div class="container home">
+  <section class="hero" aria-labelledby="home-title">
+    <div class="hero-copy">
+      <p class="hero-edition">The everyday edit</p>
+      <h1 id="home-title">Well dressed.<br>At ease.</h1>
+      <p class="hero-lead">Architectural outerwear, tailored layers, and considered staples built for daily movement.</p>
+      <div class="hero-actions">
+        <a class="button button-light" routerLink="/shop">Shop the collection</a>
+        <a class="button button-hero-ghost" routerLink="/shop" [queryParams]="{ featured: true }">Explore featured</a>
+      </div>
+    </div>
+    <picture class="hero-image">
+      <img src="/images/everyday-edit-1280.jpg"
+        srcset="/images/everyday-edit-640.jpg 640w, /images/everyday-edit-1280.jpg 1280w"
+        sizes="(max-width: 54rem) 94vw, 55vw" width="1280" height="853" alt=""
+        fetchpriority="high">
+    </picture>
+  </section>
+
+  <div class="store-pillars" aria-label="Storefront highlights">
+    <div class="pillar-item">
+      <span class="pillar-icon" aria-hidden="true"><shop-icon name="package" /></span>
+      <div class="pillar-copy">
+        <p class="pillar-title">Live catalog inventory</p>
+        <p class="pillar-desc">Real-time size, color, and stock availability on every style.</p>
+      </div>
+    </div>
+    <div class="pillar-item">
+      <span class="pillar-icon" aria-hidden="true"><shop-icon name="shield" /></span>
+      <div class="pillar-copy">
+        <p class="pillar-title">Flexible secure checkout</p>
+        <p class="pillar-desc">Pay online with Stripe Checkout or choose Cash on Delivery.</p>
+      </div>
+    </div>
+    <div class="pillar-item">
+      <span class="pillar-icon" aria-hidden="true"><shop-icon name="truck" /></span>
+      <div class="pillar-copy">
+        <p class="pillar-title">Clear order tracking</p>
+        <p class="pillar-desc">Follow every milestone from reservation through delivery.</p>
+      </div>
+    </div>
+  </div>
+
+  <section class="home-categories" aria-labelledby="category-heading">
+    <div class="section-heading">
+      <h2 id="category-heading">Shop by category</h2>
+      <a class="text-link" routerLink="/shop">View all clothing</a>
+    </div>
+    @if (categories(); as state) {
+      @switch (state.status) {
+        @case ('ready') {
+          @if (state.data.length) {
+            <ul class="category-list">
+              @for (category of state.data; track category.id) {
+                <li><a routerLink="/shop" [queryParams]="{ category: category.id }">{{ category.name }}</a></li>
+              }
+            </ul>
+          } @else { <shop-feedback message="Categories will appear when the collection is available." /> }
+        }
+        @case ('error') { <shop-feedback message="Categories are temporarily unavailable." [error]="true" [retryable]="true" (retry)="retryCategories.set(retryCategories() + 1)" /> }
+        @case ('loading') { <shop-feedback message="Loading categories…" /> }
+      }
+    } @else { <shop-feedback message="Loading categories…" /> }
+  </section>
+
+  <section class="home-products" aria-labelledby="featured-heading">
+    <div class="section-heading">
+      <h2 id="featured-heading">Featured clothing</h2>
+      <a class="text-link" routerLink="/shop" [queryParams]="{ featured: true }">Shop featured</a>
+    </div>
+    @if (featured(); as state) {
+      @switch (state.status) {
+        @case ('ready') {
+          @if (state.data.items.length) {
+            <div class="product-grid">
+              @for (product of state.data.items; track product.id) { <shop-product-card [product]="product" /> }
+            </div>
+          } @else { <shop-feedback message="There are no featured styles right now." /> }
+        }
+        @case ('error') { <shop-feedback [message]="state.error.message" [error]="true" [retryable]="true" (retry)="retryFeatured.set(retryFeatured() + 1)" /> }
+        @case ('loading') { <shop-grid-skeleton /> }
+      }
+    } @else { <shop-grid-skeleton /> }
+  </section>
+
+  <section class="home-products" aria-labelledby="highest-rated-heading">
+    <div class="section-heading">
+      <h2 id="highest-rated-heading">Highest-rated products</h2>
+      <a class="text-link" routerLink="/shop" [queryParams]="{ sort: 'rating' }">Browse top rated</a>
+    </div>
+    @if (highestRated(); as state) {
+      @switch (state.status) {
+        @case ('ready') {
+          @if (state.data.length) {
+            <div class="product-grid">
+              @for (product of state.data; track product.id) { <shop-product-card [product]="product" /> }
+            </div>
+          } @else { <shop-feedback message="Products will appear here once they receive reviews." /> }
+        }
+        @case ('error') { <shop-feedback message="Highest-rated products are temporarily unavailable." [error]="true" [retryable]="true" (retry)="retryHighestRated.set(retryHighestRated() + 1)" /> }
+        @case ('loading') { <shop-grid-skeleton /> }
+      }
+    } @else { <shop-grid-skeleton /> }
+  </section>
+</div>

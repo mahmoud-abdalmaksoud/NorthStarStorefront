@@ -1,0 +1,104 @@
+<section class="container page-space return-shell">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a routerLink="/">Home</a>
+    <a routerLink="/orders">Orders</a>
+    <span aria-current="page">Payment cancelled</span>
+  </nav>
+
+  @if (!orderId()) {
+    <div class="return-card" role="status">
+      <p class="return-status-label">Checkout not completed</p>
+      <h1>Payment was not completed</h1>
+      <p class="muted return-copy">
+        You left Stripe Checkout before completing payment. You have not been charged.
+      </p>
+      <div class="return-actions">
+        <a class="button" routerLink="/orders">View order history</a>
+        <a class="button button-outline" routerLink="/cart">Return to shopping bag</a>
+      </div>
+    </div>
+  } @else if (loading()) {
+    <div class="return-card" role="status" aria-live="polite">
+      <h1>Checking your order status…</h1>
+      <shop-feedback message="Loading current order and payment status…" />
+    </div>
+  } @else if (loadError(); as error) {
+    <div class="return-card return-card-error">
+      <h1>Payment was not completed</h1>
+      <p class="muted return-copy">
+        You left Stripe Checkout before completing payment and have not been charged, but we could not load your current order details.
+      </p>
+      <shop-feedback [error]="true" [message]="error.message" [retryable]="true" (retry)="reload()" />
+      <div class="return-actions">
+        <a class="button button-outline" routerLink="/orders">View order history</a>
+      </div>
+    </div>
+  } @else if (order(); as current) {
+    <div class="return-card" [class.return-card-success]="alreadyPaid()">
+      <div class="return-status-row">
+        <shop-order-status [status]="current.status" />
+        @if (paymentStatusLabel()) {
+          <span class="muted">{{ paymentStatusLabel() }}</span>
+        }
+      </div>
+
+      @if (alreadyPaid()) {
+        <h1>This order is already paid</h1>
+        <p class="muted return-copy">
+          Payment for order <strong>{{ current.orderNumber }}</strong> has already been confirmed. No further action is required.
+        </p>
+      } @else if (canResumeOrCancel()) {
+        <h1>Payment was not completed</h1>
+        <p class="muted return-copy">
+          You left Stripe Checkout before completing payment and have <strong>not</strong> been charged. Your order is still awaiting payment.
+        </p>
+      } @else {
+        <h1>Order status updated</h1>
+        <p class="muted return-copy">
+          @if (cancelledNotice()) {
+            {{ cancelledNotice() }}
+          } @else {
+            This order is no longer awaiting payment and you have not been charged.
+          }
+        </p>
+      }
+
+      <dl class="return-details">
+        <div>
+          <dt>Order number</dt>
+          <dd><strong>{{ current.orderNumber }}</strong></dd>
+        </div>
+        <div>
+          <dt>Order total</dt>
+          <dd><strong><shop-price [amount]="current.totalAmount" [currency]="current.currency" /></strong></dd>
+        </div>
+        @if (current.reservationExpiresAt && canResumeOrCancel()) {
+          <div>
+            <dt>Reservation holds until</dt>
+            <dd><time [attr.datetime]="current.reservationExpiresAt">{{ current.reservationExpiresAt | date: 'shortTime' }}</time></dd>
+          </div>
+        }
+      </dl>
+
+      @if (resuming()) {
+        <shop-feedback message="Redirecting to secure Stripe Checkout…" />
+      }
+
+      @if (actionError()) {
+        <shop-feedback [error]="true" [message]="actionError()" />
+      }
+
+      <div class="return-actions">
+        @if (canResumeOrCancel()) {
+          <button type="button" class="button" [disabled]="resuming() || cancelling()" (click)="resumePayment()">
+            {{ resuming() ? 'Redirecting to Stripe…' : 'Resume payment with Stripe' }}
+          </button>
+          <button type="button" class="button button-outline" [disabled]="resuming() || cancelling()" (click)="cancelOrder()">
+            {{ cancelling() ? 'Cancelling order…' : 'Cancel order' }}
+          </button>
+        }
+        <a class="text-link" [routerLink]="['/orders', current.id]">View order details</a>
+      </div>
+    </div>
+  }
+</section>

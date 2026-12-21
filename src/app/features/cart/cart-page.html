@@ -1,0 +1,79 @@
+<section class="container page-space">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a><span aria-current="page">Shopping bag</span></nav>
+  <div class="page-heading">
+    <h1>Shopping bag</h1>
+  </div>
+  @if (!session.active()) {
+    <div class="empty-panel">
+      <span class="empty-panel-icon" aria-hidden="true"><shop-icon name="bag" /></span>
+      <h2>Sign in to see your bag</h2>
+      <p>Your bag is saved to your NorthStar account.</p>
+      <a class="button" routerLink="/sign-in" [queryParams]="{ returnUrl: '/cart' }">Sign in</a>
+    </div>
+  } @else {
+    @if (cart.error()) {
+      <shop-feedback [message]="cart.error()" [error]="true" [retryable]="true" (retry)="cart.refresh()" />
+    }
+    @if (cart.data(); as content) {
+      @if (content.items.length) {
+        <div class="bag-layout">
+          <ul class="bag-items" aria-label="Bag items">
+            @for (line of content.items; track line.id) {
+              <li class="bag-item">
+                <a class="product-media bag-image" [routerLink]="['/products', line.productId]" [attr.aria-label]="line.productName ?? 'View product'">
+                  <shop-product-image [url]="line.productImageUrl" />
+                </a>
+                <div class="bag-item-copy">
+                  <h2><a [routerLink]="['/products', line.productId]">{{ line.productName ?? 'Unavailable product' }}</a></h2>
+                  @if (line.variantId) { <p class="muted">{{ variantLabel(line) }}</p> }
+                  @if (!line.isAvailable) { <p class="stock-warning">Requested quantity is unavailable. Try reducing it or remove this item.</p> }
+                  <p class="muted"><shop-price [amount]="line.unitPrice" /> each</p>
+                  <div class="bag-actions">
+                    <shop-quantity [label]="'quantity for ' + (line.productName ?? 'item')" [value]="line.quantity" [disabled]="cart.busy()" (change)="cart.update(line.id, $event)" />
+                    <button type="button" class="text-link" [disabled]="cart.busy()" (click)="confirm.set(line)">Remove</button>
+                  </div>
+                  @if (confirm()?.id === line.id) {
+                    <div class="remove-confirm" role="group" [attr.aria-label]="'Remove ' + (line.productName ?? 'item')">
+                      <span>Remove this item?</span>
+                      <button type="button" class="text-link" [disabled]="cart.busy()" (click)="remove(line)">Yes, remove</button>
+                      <button type="button" class="text-link" (click)="confirm.set(null)">Keep item</button>
+                    </div>
+                  }
+                </div>
+                <strong class="bag-item-line-total"><shop-price [amount]="line.subtotal" /></strong>
+              </li>
+            }
+          </ul>
+          <aside class="bag-summary" aria-labelledby="summary-heading">
+            <h2 id="summary-heading">Bag summary</h2>
+            <div class="bag-summary-row">
+              <span class="muted">Subtotal</span>
+              <strong><shop-price [amount]="content.total" /></strong>
+            </div>
+            <p>Shipping, promo codes, and tax are calculated at checkout.</p>
+            @if (hasUnavailableItems()) {
+              <p class="stock-warning" role="alert">Adjust or remove unavailable items before checking out.</p>
+            } @else {
+              <div class="bag-summary-actions">
+                <a class="button button-full" routerLink="/checkout">Proceed to checkout</a>
+                <a class="button button-outline button-full" routerLink="/shop">Continue shopping</a>
+              </div>
+            }
+            @if (hasUnavailableItems()) {
+              <a class="button button-outline button-full" routerLink="/shop">Continue shopping</a>
+            }
+          </aside>
+        </div>
+      } @else {
+        <div class="empty-panel">
+          <span class="empty-panel-icon" aria-hidden="true"><shop-icon name="bag" /></span>
+          <h2>Your bag is empty</h2>
+          <p>Add pieces you’d like to keep here.</p>
+          <a class="button" routerLink="/shop">Shop the collection</a>
+        </div>
+      }
+    } @else if (!cart.error()) {
+      <shop-feedback message="Loading your bag…" />
+    }
+  }
+</section>

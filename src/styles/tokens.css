@@ -1,0 +1,383 @@
+/* ==========================================================================
+   NorthStar Design System — Three-Layer Token Architecture
+   Layer 1: Primitive Tokens (raw calibrated values)
+   Layer 2: Semantic Tokens (theme-aware purpose aliases, WCAG 2.2 AA verified)
+   Layer 3: Component Tokens (component-scoped overrides)
+   Tailwind CSS v4 @theme integration at bottom
+   ========================================================================== */
+
+/* === LAYER 1: PRIMITIVE TOKENS === */
+:root {
+  /* Neutral Slate / Alabaster Ramp */
+  --ns-neutral-0: #ffffff;
+  --ns-neutral-25: #fafbfd;
+  --ns-neutral-50: #f5f6f8;
+  --ns-neutral-100: #eceff4;
+  --ns-neutral-150: #e4e8f0;
+  --ns-neutral-200: #dde3ec;
+  --ns-neutral-300: #c3cddb;
+  --ns-neutral-400: #8290a4;
+  --ns-neutral-500: #5e6b7e;
+  --ns-neutral-600: #4b5768;
+  --ns-neutral-700: #333f50;
+  --ns-neutral-800: #1d2736;
+  --ns-neutral-850: #121c2e;
+  --ns-neutral-900: #101828;
+  --ns-neutral-950: #0b121e;
+
+  /* Polaris Midnight Navy Brand Ramp */
+  --ns-navy-50: #edf2f8;
+  --ns-navy-100: #d5e1f0;
+  --ns-navy-200: #acc3e0;
+  --ns-navy-400: #89b8f8;
+  --ns-navy-600: #264773;
+  --ns-navy-700: #1b3152;
+  --ns-navy-800: #132540;
+  --ns-navy-900: #0f1d32;
+  --ns-navy-950: #091322;
+
+  /* Celestial Brass Accent Ramp */
+  --ns-brass-50: #fbf5ea;
+  --ns-brass-200: #e7cfa8;
+  --ns-brass-400: #e2b66a;
+  --ns-brass-700: #9a5b13;
+  --ns-brass-800: #7c470c;
+
+  /* Semantic Status Primitives */
+  --ns-emerald-50: #eaf6f0;
+  --ns-emerald-200: #a7d7c0;
+  --ns-emerald-300: #7ee2b8;
+  --ns-emerald-700: #155e3e;
+  --ns-emerald-950: #0f2a20;
+
+  --ns-amber-50: #fef7e6;
+  --ns-amber-200: #e8ca82;
+  --ns-amber-300: #fcd34d;
+  --ns-amber-700: #854d0e;
+  --ns-amber-950: #33250b;
+
+  --ns-crimson-50: #fdf0f1;
+  --ns-crimson-200: #e8b2b8;
+  --ns-crimson-300: #fca5af;
+  --ns-crimson-700: #a61b29;
+  --ns-crimson-950: #341319;
+
+  --ns-fjord-50: #ecf3fc;
+  --ns-fjord-200: #b3cbeb;
+  --ns-fjord-300: #93c5fd;
+  --ns-fjord-700: #1d467a;
+  --ns-fjord-950: #13253e;
+
+  /* Typography Families */
+  --font-sans: "DM Sans Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Type Scale (Major Third / Fluid) */
+  --text-xs: 0.8125rem;     /* 13px */
+  --text-sm: 0.875rem;      /* 14px */
+  --text-base: 1rem;        /* 16px */
+  --text-lg: 1.125rem;      /* 18px */
+  --text-xl: 1.25rem;       /* 20px */
+  --text-2xl: 1.5rem;       /* 24px */
+  --text-3xl: clamp(1.5rem, 2.5vw, 2rem);
+  --text-4xl: clamp(2rem, 3.6vw, 2.875rem);
+  --text-display: clamp(2.5rem, 5.2vw, 4.125rem);
+
+  /* Line Heights & Tracking */
+  --leading-none: 1;
+  --leading-tight: 1.1;
+  --leading-snug: 1.25;
+  --leading-normal: 1.55;
+  --leading-relaxed: 1.65;
+  --tracking-display: -0.032em;
+  --tracking-heading: -0.024em;
+  --tracking-tight: -0.014em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.025em;
+
+  /* Spacing Scale (4px / 0.25rem base) */
+  --space-1: 0.25rem;   /* 4px */
+  --space-2: 0.5rem;    /* 8px */
+  --space-3: 0.75rem;   /* 12px */
+  --space-4: 1rem;      /* 16px */
+  --space-5: 1.25rem;   /* 20px */
+  --space-6: 1.5rem;    /* 24px */
+  --space-8: 2rem;      /* 32px */
+  --space-10: 2.5rem;   /* 40px */
+  --space-12: 3rem;     /* 48px */
+  --space-16: 4rem;     /* 64px */
+  --space-20: 5rem;     /* 80px */
+  --space-24: 6rem;     /* 96px */
+
+  /* Layout Sizing */
+  --gutter: clamp(1rem, 3vw, 2.25rem);
+  --container-max: 82rem;
+  --container-narrow: 32rem;
+  --container-reading: 46rem;
+  --container-progress: 20rem;
+  --touch-target: 2.75rem; /* 44px WCAG 2.2 AA touch target */
+  --icon-size-xs: 0.9rem;
+  --icon-size-sm: 1rem;
+  --icon-size-md: 1.25rem;
+  --icon-size-lg: 1.5rem;
+
+  /* Border Radii Hierarchy */
+  --radius-xs: 0.25rem;   /* 4px — inline tags */
+  --radius-sm: 0.375rem;  /* 6px — controls, inputs, buttons */
+  --radius-md: 0.625rem;  /* 10px — cards, popovers, panels */
+  --radius-lg: 0.875rem;  /* 14px — hero frame, major containers */
+  --radius-pill: 9999px;  /* circular badges & pills */
+
+  /* Elevation Shadows */
+  --shadow-xs: 0 1px 2px rgb(15 29 50 / 0.05);
+  --shadow-sm: 0 2px 6px -1px rgb(15 29 50 / 0.06), 0 1px 3px -1px rgb(15 29 50 / 0.04);
+  --shadow-md: 0 10px 24px -6px rgb(15 29 50 / 0.1), 0 4px 10px -4px rgb(15 29 50 / 0.05);
+  --shadow-lg: 0 20px 42px -12px rgb(15 29 50 / 0.16), 0 8px 18px -6px rgb(15 29 50 / 0.08);
+
+  /* Motion Durations & Easings */
+  --duration-instant: 80ms;
+  --duration-fast: 150ms;
+  --duration-normal: 220ms;
+  --duration-slow: 360ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Z-Index Scale */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-dropdown: 40;
+  --z-toast: 60;
+  --z-skip: 80;
+}
+
+/* === LAYER 2: SEMANTIC TOKENS (LIGHT THEME DEFAULT) === */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-canvas: var(--ns-neutral-50);
+  --bg-surface: var(--ns-neutral-0);
+  --bg-surface-hover: var(--ns-neutral-25);
+  --bg-subtle: var(--ns-neutral-100);
+  --bg-subtle-hover: var(--ns-neutral-150);
+  --bg-media: var(--ns-neutral-100);
+  --bg-header-glass: rgb(255 255 255 / 0.86);
+  --bg-header-solid: var(--ns-neutral-0);
+  --bg-overlay-glass: rgb(255 255 255 / 0.88);
+  --bg-footer: var(--ns-neutral-100);
+
+  /* Hero Architectural Stage */
+  --bg-hero: var(--ns-navy-900);
+  --text-hero: var(--ns-neutral-50);
+  --text-hero-muted: #c9d6e8;
+  --accent-hero: var(--ns-brass-400);
+  --focus-hero: var(--ns-brass-400);
+
+  /* Text Hierarchy */
+  --text-primary: var(--ns-neutral-900);
+  --text-secondary: var(--ns-neutral-600);
+  --text-tertiary: var(--ns-neutral-500);
+  --text-inverse: var(--ns-neutral-0);
+  --text-brand: var(--ns-navy-600);
+  --text-brand-strong: var(--ns-navy-900);
+  --text-accent: var(--ns-brass-700);
+
+  /* Borders & Focus */
+  --border-subtle: var(--ns-neutral-200);
+  --border-default: var(--ns-neutral-300);
+  --border-control: var(--ns-neutral-400);
+  --border-strong: var(--ns-navy-600);
+  --border-focus: var(--ns-brass-700);
+
+  /* Interactive Actions */
+  --action-primary-bg: var(--ns-navy-900);
+  --action-primary-hover: var(--ns-navy-700);
+  --action-primary-active: var(--ns-navy-950);
+  --action-primary-fg: var(--ns-neutral-0);
+
+  --action-secondary-bg: var(--ns-neutral-100);
+  --action-secondary-hover: var(--ns-neutral-200);
+  --action-secondary-fg: var(--ns-neutral-900);
+
+  --action-outline-bg: var(--ns-neutral-0);
+  --action-outline-hover: var(--ns-neutral-100);
+  --action-outline-fg: var(--ns-navy-900);
+  --action-outline-border: var(--ns-neutral-400);
+
+  --action-light-bg: var(--ns-neutral-0);
+  --action-light-hover: var(--ns-neutral-100);
+  --action-light-fg: var(--ns-navy-900);
+
+  --action-selected-bg: var(--ns-navy-50);
+  --action-selected-border: var(--ns-navy-600);
+  --action-selected-fg: var(--ns-navy-900);
+
+  /* Status Surfaces & Inks */
+  --status-success-fg: var(--ns-emerald-700);
+  --status-success-bg: var(--ns-emerald-50);
+  --status-success-border: var(--ns-emerald-200);
+
+  --status-warning-fg: var(--ns-amber-700);
+  --status-warning-bg: var(--ns-amber-50);
+  --status-warning-border: var(--ns-amber-200);
+
+  --status-danger-fg: var(--ns-crimson-700);
+  --status-danger-bg: var(--ns-crimson-50);
+  --status-danger-border: var(--ns-crimson-200);
+
+  --status-info-fg: var(--ns-fjord-700);
+  --status-info-bg: var(--ns-fjord-50);
+  --status-info-border: var(--ns-fjord-200);
+
+  /* Backward-compatible semantic aliases (for any consumer referencing legacy names) */
+  --canvas: var(--bg-canvas);
+  --surface: var(--bg-surface);
+  --ink: var(--text-primary);
+  --muted: var(--text-secondary);
+  --line: var(--border-subtle);
+  --control-line: var(--border-control);
+  --media: var(--bg-media);
+  --focus: var(--border-focus);
+  --success: var(--status-success-fg);
+  --error: var(--status-danger-fg);
+  --sp-1: var(--space-1);
+  --sp-2: var(--space-2);
+  --sp-3: var(--space-3);
+  --sp-4: var(--space-4);
+  --sp-6: var(--space-6);
+  --sp-8: var(--space-8);
+  --sp-12: var(--space-12);
+  --sp-16: var(--space-16);
+  --sp-20: var(--space-20);
+}
+
+/* === LAYER 2B: DARK THEME SEMANTIC OVERRIDES === */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: var(--ns-neutral-950);
+  --bg-surface: var(--ns-neutral-850);
+  --bg-surface-hover: #18253a;
+  --bg-subtle: #19263d;
+  --bg-subtle-hover: #223350;
+  --bg-media: #162235;
+  --bg-header-glass: rgb(11 18 30 / 0.84);
+  --bg-header-solid: var(--ns-neutral-950);
+  --bg-overlay-glass: rgb(18 28 46 / 0.88);
+  --bg-footer: #0e1726;
+
+  --bg-hero: #132238;
+  --text-hero: #f2f5fa;
+  --text-hero-muted: #b6c5da;
+  --accent-hero: var(--ns-brass-400);
+  --focus-hero: var(--ns-brass-400);
+
+  --text-primary: #f2f5fa;
+  --text-secondary: #a5b4c9;
+  --text-tertiary: #8e9fb6;
+  --text-inverse: var(--ns-navy-900);
+  --text-brand: var(--ns-navy-400);
+  --text-brand-strong: #d7e6fb;
+  --text-accent: var(--ns-brass-400);
+
+  --border-subtle: #24334b;
+  --border-default: #334663;
+  --border-control: #61728c;
+  --border-strong: var(--ns-navy-400);
+  --border-focus: var(--ns-brass-400);
+
+  --action-primary-bg: #eef2f8;
+  --action-primary-hover: #ffffff;
+  --action-primary-active: #dce4f0;
+  --action-primary-fg: var(--ns-navy-900);
+
+  --action-secondary-bg: #1c2b44;
+  --action-secondary-hover: #253858;
+  --action-secondary-fg: #f2f5fa;
+
+  --action-outline-bg: transparent;
+  --action-outline-hover: #1c2b44;
+  --action-outline-fg: #f2f5fa;
+  --action-outline-border: #61728c;
+
+  --action-light-bg: #eef2f8;
+  --action-light-hover: #ffffff;
+  --action-light-fg: var(--ns-navy-900);
+
+  --action-selected-bg: #192c49;
+  --action-selected-border: var(--ns-navy-400);
+  --action-selected-fg: #f2f5fa;
+
+  --status-success-fg: var(--ns-emerald-300);
+  --status-success-bg: var(--ns-emerald-950);
+  --status-success-border: #235742;
+
+  --status-warning-fg: var(--ns-amber-300);
+  --status-warning-bg: var(--ns-amber-950);
+  --status-warning-border: #664917;
+
+  --status-danger-fg: var(--ns-crimson-300);
+  --status-danger-bg: var(--ns-crimson-950);
+  --status-danger-border: #6b2632;
+
+  --status-info-fg: var(--ns-fjord-300);
+  --status-info-bg: var(--ns-fjord-950);
+  --status-info-border: #274a7a;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.25);
+  --shadow-sm: 0 2px 8px -1px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 12px 28px -6px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6);
+}
+
+/* === LAYER 3: COMPONENT TOKENS === */
+:root {
+  /* Buttons */
+  --btn-radius: var(--radius-sm);
+  --btn-min-height: var(--touch-target);
+  --btn-padding-x: var(--space-5);
+  --btn-padding-y: 0.65rem;
+  --btn-font-weight: 600;
+
+  /* Inputs */
+  --input-bg: var(--bg-surface);
+  --input-border: var(--border-control);
+  --input-border-hover: var(--border-strong);
+  --input-radius: var(--radius-sm);
+  --input-min-height: var(--touch-target);
+  --input-padding-x: 0.875rem;
+  --input-padding-y: 0.55rem;
+
+  /* Cards & Panels */
+  --card-bg: var(--bg-surface);
+  --card-border: var(--border-subtle);
+  --card-radius: var(--radius-md);
+  --card-padding: var(--space-6);
+  --card-shadow: var(--shadow-xs);
+
+  /* Navigation */
+  --nav-link-fg: var(--text-secondary);
+  --nav-link-hover: var(--text-primary);
+  --nav-link-active: var(--text-brand-strong);
+  --nav-indicator: var(--text-brand-strong);
+
+  /* Toast */
+  --toast-bg: var(--bg-surface);
+  --toast-border: var(--border-default);
+  --toast-shadow: var(--shadow-lg);
+}
+
+/* === TAILWIND CSS V4 THEME INTEGRATION === */
+@theme {
+  --font-sans: "DM Sans Variable", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-ink: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-brand: var(--text-brand);
+  --color-accent: var(--text-accent);
+  --color-border: var(--border-subtle);
+}

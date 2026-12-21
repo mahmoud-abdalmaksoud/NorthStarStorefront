@@ -1,0 +1,42 @@
+<section class="product-reviews" aria-labelledby="customer-reviews">
+  <h2 id="customer-reviews" #heading tabindex="-1">Customer reviews</h2>
+
+  @let result = state();
+  @switch (result.status) {
+    @case ('loading') {
+      <shop-feedback message="Loading customer reviews…" />
+    }
+    @case ('error') {
+      <shop-feedback message="Customer reviews are temporarily unavailable." [error]="true" [retryable]="true" (retry)="retry(heading)" />
+    }
+    @case ('ready') {
+      @let reviews = result.data;
+      @if (reviews.items.length) {
+        <ul class="review-list" role="list">
+          @for (review of reviews.items; track review.id) {
+            <li>
+              <div class="review-meta">
+                <shop-product-rating [rating]="review.rating" />
+                <time [attr.datetime]="review.createdAt">{{ review.createdAt | date:'mediumDate':'UTC' }}</time>
+              </div>
+              @if (review.comment) { <p>{{ review.comment }}</p> }
+            </li>
+          }
+        </ul>
+      } @else if (reviews.totalCount === 0) {
+        <shop-feedback message="No customer reviews yet." />
+      } @else {
+        <shop-feedback message="No reviews on this page." />
+      }
+
+      @let hasNext = reviews.page * reviews.pageSize < reviews.totalCount;
+      @if (reviews.page > 1 || hasNext) {
+        <nav class="pagination" aria-label="Review pages">
+          <button type="button" class="button button-outline" [disabled]="reviews.page <= 1" (click)="changePage(reviews.page - 1, heading)">Previous reviews</button>
+          <span class="muted">Page {{ reviews.page }}</span>
+          <button type="button" class="button button-outline" [disabled]="!hasNext" (click)="changePage(reviews.page + 1, heading)">Next reviews</button>
+        </nav>
+      }
+    }
+  }
+</section>

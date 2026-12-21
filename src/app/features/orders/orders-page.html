@@ -1,0 +1,90 @@
+<section class="container page-space">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a routerLink="/">Home</a>
+    <a routerLink="/account">Account</a>
+    <span aria-current="page">Orders</span>
+  </nav>
+
+  <div class="page-heading">
+    <h1>Order history</h1>
+    <p>Track recent purchases, view receipts, or manage unpaid orders.</p>
+  </div>
+
+  <div class="order-filters" role="group" aria-label="Filter orders by status">
+    @for (filter of filters; track filter.value) {
+      <button type="button" class="order-filter-pill"
+        [attr.aria-pressed]="statusFilter() === filter.value"
+        (click)="selectFilter(filter.value)">
+        {{ filter.label }}
+      </button>
+    }
+  </div>
+
+  @if (state(); as result) {
+    @switch (result.status) {
+      @case ('loading') {
+        <shop-feedback message="Loading your orders…" />
+      }
+      @case ('error') {
+        <shop-feedback [message]="result.error.message" [error]="true" [retryable]="true" (retry)="retry.set(retry() + 1)" />
+      }
+      @case ('ready') {
+        @if (result.data.items.length === 0) {
+          <div class="empty-panel">
+            <h2>{{ statusFilter() ? 'No matching orders' : 'No orders yet' }}</h2>
+            <p>
+              @if (statusFilter()) {
+                None of your orders currently have this status.
+              } @else {
+                When you place an order, your receipt and fulfillment progress will appear here.
+              }
+            </p>
+            @if (statusFilter()) {
+              <button type="button" class="button button-outline" (click)="selectFilter('')">Show all orders</button>
+            } @else {
+              <a class="button" routerLink="/shop">Shop the collection</a>
+            }
+          </div>
+        } @else {
+          <ul class="order-list" aria-label="Your orders">
+            @for (order of result.data.items; track order.id) {
+              <li class="order-row">
+                <div class="order-row-primary">
+                  <h2>
+                    <a [routerLink]="['/orders', order.id]">{{ order.orderNumber }}</a>
+                  </h2>
+                  <p class="muted order-row-meta">
+                    Placed <time [attr.datetime]="order.createdAt">{{ order.createdAt | date: 'mediumDate' }}</time>
+                    — {{ order.itemCount }} {{ order.itemCount === 1 ? 'item' : 'items' }}
+                  </p>
+                </div>
+
+                <div class="order-row-status">
+                  <shop-order-status [status]="order.status" />
+                  <span class="muted order-payment-meta">
+                    {{ paymentLabel(order.paymentStatus) }}@if (isCod(order)) { · {{ paymentMethodLabel(order) }} }
+                  </span>
+                </div>
+
+                <div class="order-row-total">
+                  <strong><shop-price [amount]="order.totalAmount" [currency]="order.currency" /></strong>
+                  <a class="button button-outline button-sm" [routerLink]="['/orders', order.id]">
+                    {{ isPendingPayment(order.status) && !isCod(order) ? 'Complete payment' : 'View details' }}
+                  </a>
+                </div>
+              </li>
+            }
+          </ul>
+
+          @if (totalPages() > 1) {
+            <nav class="pagination" aria-label="Order pages">
+              <button type="button" class="button button-outline" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">Previous</button>
+              <span class="muted">Page {{ page() }} of {{ totalPages() }}</span>
+              <button type="button" class="button button-outline" [disabled]="page() >= totalPages()" (click)="goToPage(page() + 1)">Next</button>
+            </nav>
+          }
+        }
+      }
+    }
+  }
+</section>

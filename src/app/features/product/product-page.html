@@ -1,0 +1,120 @@
+<section class="container page-space">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a routerLink="/">Home</a><a routerLink="/shop">Shop</a>
+    @if (product(); as item) {
+      @if (item.categoryId && item.categoryName) { <a routerLink="/shop" [queryParams]="{ category: item.categoryId }">{{ item.categoryName }}</a> }
+      <span aria-current="page">{{ item.name }}</span>
+    }
+  </nav>
+  @if (product(); as item) {
+    <div class="detail-layout">
+      <div class="gallery" role="group" aria-label="Product images">
+        <div class="product-media detail-main">
+          <shop-product-image [url]="image()?.imageUrl" [alt]="item.name" [priority]="true" />
+        </div>
+        @if (item.images.length > 1) {
+          <div class="thumbnails">
+            @for (photo of item.images; track photo.id; let index = $index) {
+              <button type="button" [attr.aria-label]="'View photo ' + (index + 1)" [attr.aria-pressed]="image()?.id === photo.id"
+                (click)="image.set(photo)">
+                <shop-product-image [url]="photo.imageUrl" />
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="detail-copy">
+        <div class="detail-header">
+          @if (item.brandName) { <p class="card-brand">{{ item.brandName }}</p> }
+          <h1>{{ item.name }}</h1>
+          @if (item.reviewCount > 0) {
+            <a class="detail-rating" [routerLink]="['/products', item.id]" fragment="customer-reviews">
+              <shop-product-rating [rating]="item.averageRating" />
+              <span class="text-link">{{ item.reviewCount }} {{ item.reviewCount === 1 ? 'review' : 'reviews' }}</span>
+            </a>
+          }
+        </div>
+
+        @if (price(); as current) {
+          <div class="detail-price-row">
+            <shop-price [amount]="current.current" [previous]="current.previous" />
+            @if (discountPercent(); as pct) {
+              <span class="product-badge product-badge-sale">Save {{ pct }}%</span>
+            }
+          </div>
+        }
+
+        <p class="detail-description">{{ item.description }}</p>
+
+        @if (variants().length) {
+          <fieldset class="variants">
+            <legend>Size and color</legend>
+            <div class="variant-list">
+              @for (variant of variants(); track variant.id) {
+                <label class="variant-choice" [class.variant-unavailable]="!variant.stockQuantity">
+                  <input #variantOption class="sr-only" type="radio" name="variant" [value]="variant.id"
+                    [checked]="selected()?.id === variant.id" [disabled]="!variant.stockQuantity" (change)="selected.set(variant)">
+                  <span>{{ variant.size }} / {{ variant.color }}{{ variant.stockQuantity ? '' : ' (sold out)' }}</span>
+                </label>
+              }
+            </div>
+          </fieldset>
+        }
+
+        <p id="product-stock" class="stock-message" [class.is-in-stock]="!!selected() && !soldOut()" [class.is-sold-out]="soldOut()" aria-live="polite">
+          @if (soldOut()) { All options are sold out. }
+          @else if (selected()) { {{ selected()?.stockQuantity }} in stock for this option. }
+          @else if (promptedForVariant()) { Choose a size and color to add this item to your bag. }
+          @else if (needsVariant()) { Choose a size and color. }
+        </p>
+
+        <div class="purchase-row">
+          <shop-quantity [value]="quantity()" [max]="limit()" [disabled]="needsVariant() || addDisabled()" (change)="quantity.set($event)" />
+          <button type="button" class="button" aria-describedby="product-stock" [disabled]="addDisabled()" (click)="add()">
+            @if (soldOut()) { Sold out }
+            @else if (cart.writing() && attempted()) { Updating bag… }
+            @else { Add to bag }
+          </button>
+          <shop-save-product [productId]="item.id" [name]="item.name" />
+        </div>
+
+        @if (added()) {
+          <div class="purchase-feedback" role="status" aria-live="polite">
+            <shop-icon name="check" />
+            <span>Added to your bag.</span>
+            <a class="text-link" routerLink="/cart">View bag</a>
+          </div>
+        }
+        @if (purchaseChanged()) {
+          <shop-feedback message="Availability changed. Check your selection before adding this item to your bag." />
+        }
+        @if ((attempted() || cart.needsRefresh()) && cart.error()) {
+          <shop-feedback [message]="cart.error()" [error]="true" [retryable]="cart.needsRefresh()" (retry)="cart.refresh()" />
+        }
+        <p class="product-reference">SKU {{ selected()?.variantSKU ?? item.sku }}</p>
+      </div>
+    </div>
+    <shop-product-reviews [productId]="item.id" />
+  } @else {
+    @let result = state();
+    @if (result?.status === 'error') {
+      <div class="empty-panel">
+        <h1>{{ result.error.status === 404 ? 'Product not found' : 'Product unavailable' }}</h1>
+        <shop-feedback [message]="result.error.message" [error]="true" [retryable]="result.error.status !== 404" (retry)="retry.set(retry() + 1)" />
+        <div class="empty-panel-actions">
+          <a class="button button-outline" routerLink="/shop">Back to the collection</a>
+        </div>
+      </div>
+    } @else {
+      <div class="detail-layout" role="status" aria-live="polite">
+        <div class="product-media detail-main skeleton" aria-hidden="true"></div>
+        <div class="detail-copy">
+          <div class="skeleton skeleton-line-short" aria-hidden="true"></div>
+          <div class="skeleton skeleton-line" aria-hidden="true"></div>
+          <p class="muted">Loading product…</p>
+        </div>
+      </div>
+    }
+  }
+</section>

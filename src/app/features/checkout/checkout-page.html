@@ -1,0 +1,274 @@
+<section class="container page-space">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a routerLink="/">Home</a>
+    <a routerLink="/cart">Shopping bag</a>
+    <span aria-current="page">Checkout</span>
+  </nav>
+  <div class="page-heading">
+    <h1>Checkout</h1>
+    <p>Complete your delivery details and choose your preferred payment method.</p>
+  </div>
+
+  @if (loading()) {
+    <shop-feedback message="Preparing your order summary…" />
+  } @else if (isEmptyCart()) {
+    <div class="empty-panel">
+      <h2>Your bag is empty</h2>
+      <p>Add items to your shopping bag before checking out.</p>
+      <a class="button" routerLink="/shop">Shop the collection</a>
+    </div>
+  } @else if (loadError(); as error) {
+    <shop-feedback [message]="error.message" [error]="true" [retryable]="true" (retry)="loadSummary(true)" />
+  } @else if (summary(); as current) {
+    <div class="checkout-layout">
+      <form class="checkout-form" (submit)="placeOrder($event)" novalidate>
+        <fieldset class="checkout-card checkout-section">
+          <legend><span class="step-badge" aria-hidden="true">1</span> Shipping address</legend>
+          <div class="checkout-fields">
+            <div class="field-group field-span-2">
+              <label for="ship-name">Full name</label>
+              <input id="ship-name" type="text" autocomplete="shipping name" [formField]="checkoutForm.shipping.recipientName"
+                [attr.aria-invalid]="(checkoutForm.shipping.recipientName().touched() && checkoutForm.shipping.recipientName().invalid()) || fieldErrors('shippingAddress.recipientName').length > 0"
+                aria-describedby="ship-name-err">
+              <div id="ship-name-err" class="field-error" aria-live="polite">
+                @if (checkoutForm.shipping.recipientName().touched()) {
+                  @for (err of checkoutForm.shipping.recipientName().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                }
+                @for (msg of fieldErrors('shippingAddress.recipientName'); track $index) { <span>{{ msg }}</span> }
+              </div>
+            </div>
+
+            <div class="field-group field-span-2">
+              <label for="ship-line1">Street address</label>
+              <input id="ship-line1" type="text" autocomplete="shipping address-line1" [formField]="checkoutForm.shipping.line1"
+                [attr.aria-invalid]="(checkoutForm.shipping.line1().touched() && checkoutForm.shipping.line1().invalid()) || fieldErrors('shippingAddress.line1').length > 0"
+                aria-describedby="ship-line1-err">
+              <div id="ship-line1-err" class="field-error" aria-live="polite">
+                @if (checkoutForm.shipping.line1().touched()) {
+                  @for (err of checkoutForm.shipping.line1().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                }
+                @for (msg of fieldErrors('shippingAddress.line1'); track $index) { <span>{{ msg }}</span> }
+              </div>
+            </div>
+
+            <div class="field-group field-span-2">
+              <label for="ship-line2">Apartment, suite, or unit (optional)</label>
+              <input id="ship-line2" type="text" autocomplete="shipping address-line2" [formField]="checkoutForm.shipping.line2">
+            </div>
+
+            <div class="field-group">
+              <label for="ship-city">City</label>
+              <input id="ship-city" type="text" autocomplete="shipping address-level2" [formField]="checkoutForm.shipping.city"
+                [attr.aria-invalid]="(checkoutForm.shipping.city().touched() && checkoutForm.shipping.city().invalid()) || fieldErrors('shippingAddress.city').length > 0"
+                aria-describedby="ship-city-err">
+              <div id="ship-city-err" class="field-error" aria-live="polite">
+                @if (checkoutForm.shipping.city().touched()) {
+                  @for (err of checkoutForm.shipping.city().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                }
+                @for (msg of fieldErrors('shippingAddress.city'); track $index) { <span>{{ msg }}</span> }
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="ship-state">State or province (optional)</label>
+              <input id="ship-state" type="text" autocomplete="shipping address-level1" [formField]="checkoutForm.shipping.stateOrProvince">
+            </div>
+
+            <div class="field-group">
+              <label for="ship-postal">Postal code</label>
+              <input id="ship-postal" type="text" autocomplete="shipping postal-code" [formField]="checkoutForm.shipping.postalCode"
+                [attr.aria-invalid]="(checkoutForm.shipping.postalCode().touched() && checkoutForm.shipping.postalCode().invalid()) || fieldErrors('shippingAddress.postalCode').length > 0"
+                aria-describedby="ship-postal-err">
+              <div id="ship-postal-err" class="field-error" aria-live="polite">
+                @if (checkoutForm.shipping.postalCode().touched()) {
+                  @for (err of checkoutForm.shipping.postalCode().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                }
+                @for (msg of fieldErrors('shippingAddress.postalCode'); track $index) { <span>{{ msg }}</span> }
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="ship-country">Country</label>
+              <input id="ship-country" type="text" autocomplete="shipping country-name" [formField]="checkoutForm.shipping.country"
+                [attr.aria-invalid]="(checkoutForm.shipping.country().touched() && checkoutForm.shipping.country().invalid()) || fieldErrors('shippingAddress.country').length > 0"
+                aria-describedby="ship-country-err">
+              <div id="ship-country-err" class="field-error" aria-live="polite">
+                @if (checkoutForm.shipping.country().touched()) {
+                  @for (err of checkoutForm.shipping.country().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                }
+                @for (msg of fieldErrors('shippingAddress.country'); track $index) { <span>{{ msg }}</span> }
+              </div>
+            </div>
+
+            <div class="field-group field-span-2">
+              <label for="ship-phone">Phone number (optional)</label>
+              <input id="ship-phone" type="tel" autocomplete="shipping tel" [formField]="checkoutForm.shipping.phone">
+            </div>
+          </div>
+
+          <div class="checkout-billing-toggle">
+            <label class="check-label">
+              <input type="checkbox" [formField]="checkoutForm.differentBilling">
+              <span>Use a different billing address</span>
+            </label>
+
+            @if (model().differentBilling) {
+              <fieldset class="checkout-billing">
+                <legend>Billing address</legend>
+                <div class="checkout-fields">
+                  <div class="field-group field-span-2">
+                    <label for="bill-name">Full name</label>
+                    <input id="bill-name" type="text" autocomplete="billing name" [formField]="checkoutForm.billing.recipientName"
+                      [attr.aria-invalid]="checkoutForm.billing.recipientName().touched() && checkoutForm.billing.recipientName().invalid()"
+                      aria-describedby="bill-name-err">
+                    <div id="bill-name-err" class="field-error" aria-live="polite">
+                      @if (checkoutForm.billing.recipientName().touched()) {
+                        @for (err of checkoutForm.billing.recipientName().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                      }
+                    </div>
+                  </div>
+                  <div class="field-group field-span-2">
+                    <label for="bill-line1">Street address</label>
+                    <input id="bill-line1" type="text" autocomplete="billing address-line1" [formField]="checkoutForm.billing.line1"
+                      [attr.aria-invalid]="checkoutForm.billing.line1().touched() && checkoutForm.billing.line1().invalid()"
+                      aria-describedby="bill-line1-err">
+                    <div id="bill-line1-err" class="field-error" aria-live="polite">
+                      @if (checkoutForm.billing.line1().touched()) {
+                        @for (err of checkoutForm.billing.line1().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                      }
+                    </div>
+                  </div>
+                  <div class="field-group field-span-2">
+                    <label for="bill-line2">Apartment, suite, or unit (optional)</label>
+                    <input id="bill-line2" type="text" autocomplete="billing address-line2" [formField]="checkoutForm.billing.line2">
+                  </div>
+                  <div class="field-group">
+                    <label for="bill-city">City</label>
+                    <input id="bill-city" type="text" autocomplete="billing address-level2" [formField]="checkoutForm.billing.city"
+                      [attr.aria-invalid]="checkoutForm.billing.city().touched() && checkoutForm.billing.city().invalid()"
+                      aria-describedby="bill-city-err">
+                    <div id="bill-city-err" class="field-error" aria-live="polite">
+                      @if (checkoutForm.billing.city().touched()) {
+                        @for (err of checkoutForm.billing.city().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                      }
+                    </div>
+                  </div>
+                  <div class="field-group">
+                    <label for="bill-state">State or province (optional)</label>
+                    <input id="bill-state" type="text" autocomplete="billing address-level1" [formField]="checkoutForm.billing.stateOrProvince">
+                  </div>
+                  <div class="field-group">
+                    <label for="bill-postal">Postal code</label>
+                    <input id="bill-postal" type="text" autocomplete="billing postal-code" [formField]="checkoutForm.billing.postalCode"
+                      [attr.aria-invalid]="checkoutForm.billing.postalCode().touched() && checkoutForm.billing.postalCode().invalid()"
+                      aria-describedby="bill-postal-err">
+                    <div id="bill-postal-err" class="field-error" aria-live="polite">
+                      @if (checkoutForm.billing.postalCode().touched()) {
+                        @for (err of checkoutForm.billing.postalCode().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                      }
+                    </div>
+                  </div>
+                  <div class="field-group">
+                    <label for="bill-country">Country</label>
+                    <input id="bill-country" type="text" autocomplete="billing country-name" [formField]="checkoutForm.billing.country"
+                      [attr.aria-invalid]="checkoutForm.billing.country().touched() && checkoutForm.billing.country().invalid()"
+                      aria-describedby="bill-country-err">
+                    <div id="bill-country-err" class="field-error" aria-live="polite">
+                      @if (checkoutForm.billing.country().touched()) {
+                        @for (err of checkoutForm.billing.country().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                      }
+                    </div>
+                  </div>
+                </div>
+              </fieldset>
+            }
+          </div>
+        </fieldset>
+
+        <fieldset class="checkout-card checkout-section">
+          <legend><span class="step-badge" aria-hidden="true">2</span> Shipping method</legend>
+          <div class="shipping-options">
+            @for (method of current.availableShippingMethods; track method.code) {
+              <label class="shipping-option" [class.is-selected]="model().shippingMethodCode === method.code">
+                <input type="radio" name="shippingMethodCode" [value]="method.code"
+                  [checked]="model().shippingMethodCode === method.code"
+                  [disabled]="refreshing() || submitting() || redirecting()"
+                  (change)="onShippingMethodSelected(method.code)">
+                <span class="shipping-option-name">{{ method.displayName }}</span>
+                <strong class="shipping-option-cost">
+                  @if (method.isFree || method.cost === 0) { Free } @else { <shop-price [amount]="method.cost" [currency]="current.currency" /> }
+                </strong>
+              </label>
+            }
+          </div>
+        </fieldset>
+
+        <fieldset class="checkout-card checkout-section">
+          <legend><span class="step-badge" aria-hidden="true">3</span> Payment method</legend>
+          <div class="shipping-options" role="radiogroup" aria-label="Payment method">
+            @for (option of paymentMethodOptions; track option.value) {
+              <label class="shipping-option payment-option" [class.is-selected]="model().paymentMethod === option.value">
+                <input type="radio" name="paymentMethod" [id]="'pay-' + option.value" [value]="option.value"
+                  [checked]="model().paymentMethod === option.value"
+                  [disabled]="refreshing() || submitting() || redirecting()"
+                  (change)="onPaymentMethodSelected(option.value)">
+                <span class="payment-option-copy">
+                  <span class="shipping-option-name">{{ option.title }}</span>
+                  <span class="muted payment-option-desc">{{ option.description }}</span>
+                </span>
+                <span class="payment-option-badge">{{ option.badge }}</span>
+              </label>
+            }
+          </div>
+          @if (fieldErrors('paymentMethod').length > 0) {
+            <div class="field-error" aria-live="polite">
+              @for (msg of fieldErrors('paymentMethod'); track $index) { <span>{{ msg }}</span> }
+            </div>
+          }
+        </fieldset>
+
+        @if (redirecting()) {
+          <shop-feedback message="Redirecting to secure Stripe Checkout…" />
+        }
+
+        @if (submitError(); as err) {
+          <shop-feedback [error]="true" [message]="err.message" />
+          @if (fallbackOrderId(); as orderId) {
+            <p><a class="text-link" [routerLink]="['/orders', orderId]">View your order to complete payment</a></p>
+          }
+        }
+
+        <div class="checkout-card checkout-actions">
+          <button type="submit" class="button" [disabled]="!current.canPlaceOrder || submitting() || redirecting() || refreshing()">
+            @if (redirecting()) {
+              Redirecting to Stripe…
+            } @else if (submitting()) {
+              Placing order…
+            } @else if (isCodSelected()) {
+              Place order (Cash on Delivery)
+            } @else {
+              Place order
+            }
+          </button>
+          <p class="muted checkout-terms">
+            @if (isCodSelected()) {
+              Payment will be collected in cash when your order is delivered. Order totals are verified on the server.
+            } @else {
+              Inventory is reserved when you place your order and totals are verified on the server.
+            }
+          </p>
+        </div>
+      </form>
+
+      <shop-checkout-summary
+        [summary]="current"
+        [couponDraft]="couponDraft()"
+        [couponError]="couponError()"
+        [refreshing]="refreshing()"
+        [submitting]="submitting() || redirecting()"
+        (couponDraftChange)="couponDraft.set($event)"
+        (applyCoupon)="applyCoupon()"
+        (removeCoupon)="removeCoupon()" />
+    </div>
+  }
+</section>

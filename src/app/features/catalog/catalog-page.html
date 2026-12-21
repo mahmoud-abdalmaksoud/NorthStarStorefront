@@ -1,0 +1,155 @@
+<section class="container page-space">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a routerLink="/">Home</a><span aria-current="page">Shop</span></nav>
+  <div class="page-heading">
+    <h1>{{ heading() }}</h1>
+    @if (filters().query.search; as query) { <p dir="auto">Results for “{{ query }}”</p> }
+  </div>
+
+  <div class="shop-layout">
+    <aside class="filters-panel" aria-label="Catalog filters">
+      <div class="filters-mobile-bar">
+        <button type="button" class="button button-outline button-sm" [attr.aria-expanded]="mobileFiltersOpen()" aria-controls="catalog-filter-controls" (click)="mobileFiltersOpen.set(!mobileFiltersOpen())">
+          <shop-icon name="sliders" />
+          <span>{{ mobileFiltersOpen() ? 'Hide filters' : 'Show filters' }}</span>
+        </button>
+        @if (hasActiveFilters()) {
+          <a class="text-link" routerLink="/shop">Clear all</a>
+        }
+      </div>
+
+      <div id="catalog-filter-controls" class="filters" [hidden]="!mobileFiltersOpen()">
+        <h2>Filter collection</h2>
+        <div class="filter-field">
+          <label for="category-filter">Category</label>
+          <select id="category-filter" name="category" #categorySelect [value]="filters().query.categoryId ?? ''"
+            [disabled]="!categories()?.length" (change)="update({ category: categorySelect.value || null })">
+            <option value="">All categories</option>
+            @for (item of categories() ?? []; track item.id) {
+              <option [value]="item.id" [selected]="item.id === filters().query.categoryId">{{ item.parentCategoryId ? '↳ ' : '' }}{{ item.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="brand-filter">Brand</label>
+          <select id="brand-filter" name="brand" #brandSelect [value]="filters().query.brandId ?? ''"
+            [disabled]="!brands()?.length" (change)="update({ brand: brandSelect.value || null })">
+            <option value="">All brands</option>
+            @for (item of brands() ?? []; track item.id) {
+              <option [value]="item.id" [selected]="item.id === filters().query.brandId">{{ item.name }}</option>
+            }
+          </select>
+        </div>
+        @if (brands() === null || categories() === null) {
+          <shop-feedback message="Some filters are unavailable." [error]="true" [retryable]="true" (retry)="lookupRetry.set(lookupRetry() + 1)" />
+        }
+        <form class="filter-refine-form" (submit)="applyRefinements($event, minPriceInput.value, maxPriceInput.value, colorInput.value)">
+          <div class="price-range-fields">
+            <div>
+              <label for="min-price-filter">Min price</label>
+              <input #minPriceInput id="min-price-filter" name="minPrice" type="number" min="0" step="1" inputmode="decimal"
+                placeholder="0" [value]="filters().query.minPrice ?? ''">
+            </div>
+            <div>
+              <label for="max-price-filter">Max price</label>
+              <input #maxPriceInput id="max-price-filter" name="maxPrice" type="number" min="0" step="1" inputmode="decimal"
+                placeholder="Any" [value]="filters().query.maxPrice ?? ''">
+            </div>
+          </div>
+          <div class="filter-field">
+            <label for="color-filter">Color</label>
+            <input #colorInput id="color-filter" name="color" type="text" dir="auto" maxlength="60"
+              placeholder="e.g. Navy, Slate, Ivory…" [value]="filters().query.color ?? ''">
+          </div>
+          <button type="submit" class="button button-secondary filter-apply">Apply price &amp; color</button>
+        </form>
+        <div class="filter-toggles">
+          <label class="check-label">
+            <input type="checkbox" name="inStockOnly" #inStock [checked]="filters().query.inStockOnly ?? false"
+              (change)="update({ inStockOnly: inStock.checked ? true : null })">
+            <span>In stock only</span>
+          </label>
+          <label class="check-label">
+            <input type="checkbox" name="featured" #featured [checked]="filters().query.isFeatured ?? false"
+              (change)="update({ featured: featured.checked ? true : null })">
+            <span>Featured only</span>
+          </label>
+        </div>
+      </div>
+    </aside>
+
+    <div class="catalog-results">
+      <h2 class="sr-only">Products</h2>
+      <div class="results-bar">
+        <p aria-live="polite" class="tabular">
+          @if (results(); as state) {
+            @if (state.status === 'ready') {
+              {{ state.data.totalCount }} {{ state.data.totalCount === 1 ? 'product' : 'products' }}
+              @if (filters().isRelevanceSearch) { <span class="muted"> — Sorted by relevance</span> }
+            } @else if (state.status === 'loading') {
+              @if (lastReady()) { Updating results… } @else { Searching collection… }
+            }
+          }
+        </p>
+        <div class="sort-field">
+          <label for="sort-order">Sort</label>
+          <select id="sort-order" name="sort" #order [value]="filters().sort" (change)="updateSort(order.value)">
+            @for (sort of availableSorts(); track sort.key) {
+              <option [value]="sort.key" [selected]="sort.key === filters().sort">{{ sort.label }}</option>
+            }
+          </select>
+        </div>
+      </div>
+      @let query = filters().query;
+      @if (hasActiveFilters()) {
+        <div class="applied-filters" aria-label="Applied filters">
+          @if (query.search) { <button type="button" dir="auto" (click)="update({ search: null })" [attr.aria-label]="'Remove search ' + query.search">{{ query.search }} <span aria-hidden="true">×</span></button> }
+          @if (query.categoryId) { <button type="button" (click)="update({ category: null })">Remove {{ category() ?? 'category' }} <span aria-hidden="true">×</span></button> }
+          @if (query.brandId) { <button type="button" (click)="update({ brand: null })">Remove {{ brand() ?? 'brand' }} <span aria-hidden="true">×</span></button> }
+          @if (query.minPrice !== undefined) { <button type="button" (click)="update({ minPrice: null })">Min {{ query.minPrice }} <span aria-hidden="true">×</span></button> }
+          @if (query.maxPrice !== undefined) { <button type="button" (click)="update({ maxPrice: null })">Max {{ query.maxPrice }} <span aria-hidden="true">×</span></button> }
+          @if (query.color) { <button type="button" dir="auto" (click)="update({ color: null })">Color: {{ query.color }} <span aria-hidden="true">×</span></button> }
+          @if (query.inStockOnly) { <button type="button" (click)="update({ inStockOnly: null })">In stock only <span aria-hidden="true">×</span></button> }
+          @if (query.isFeatured) { <button type="button" (click)="update({ featured: null })">Remove featured <span aria-hidden="true">×</span></button> }
+          <a class="text-link" routerLink="/shop">Clear filters</a>
+        </div>
+      }
+      @if (results(); as state) {
+        @if (state.status === 'error') {
+          <shop-feedback [message]="state.error.message" [error]="true" [retryable]="true" (retry)="retry.set(retry() + 1)" />
+        } @else {
+          @let prev = lastReady();
+          @let activeData = state.status === 'ready' ? state.data : (prev?.items?.length ? prev : null);
+          @if (!activeData) {
+            <shop-grid-skeleton />
+          } @else {
+            @if (activeData.items.length) {
+              <div class="product-grid catalog-grid" [class.is-refreshing]="state.status === 'loading'">
+                @for (product of activeData.items; track product.id) { <shop-product-card [product]="product" /> }
+              </div>
+            } @else if (activeData.totalCount) {
+              <div class="empty-panel">
+                <h2>No products on this page</h2>
+                <p>Return to the first page to browse the full matching selection.</p>
+                <a class="button button-outline" routerLink="." [queryParams]="pageParams(null)">Back to page 1</a>
+              </div>
+            } @else {
+              <div class="empty-panel">
+                <span class="empty-panel-icon" aria-hidden="true"><shop-icon name="search" /></span>
+                <h2>No matching styles</h2>
+                <p>No products matched your search. Try simpler descriptive keywords (in English or Arabic) or clear your active filters.</p>
+                @if (hasActiveFilters()) { <a class="button button-outline" routerLink="/shop">Clear filters</a> }
+              </div>
+            }
+            @if (activeData.items.length && pages(activeData.totalCount, activeData.pageSize) > 1) {
+              <nav class="pagination" aria-label="Product pages">
+                @if (activeData.page > 1) { <a class="button button-outline" routerLink="." [queryParams]="pageParams(activeData.page - 1)">Previous</a> }
+                <span class="muted">Page {{ activeData.page }} of {{ pages(activeData.totalCount, activeData.pageSize) }}</span>
+                @if (activeData.page < pages(activeData.totalCount, activeData.pageSize)) { <a class="button button-outline" routerLink="." [queryParams]="pageParams(activeData.page + 1)">Next</a> }
+              </nav>
+            }
+          }
+        }
+      } @else { <shop-grid-skeleton /> }
+    </div>
+  </div>
+</section>

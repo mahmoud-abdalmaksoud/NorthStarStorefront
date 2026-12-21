@@ -1,0 +1,227 @@
+<section class="container page-space return-shell">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a routerLink="/">Home</a>
+    <a routerLink="/orders">Orders</a>
+    <span aria-current="page">Payment confirmation</span>
+  </nav>
+
+  @switch (phase()) {
+    @case ('verifying') {
+      <div class="return-card" role="status" aria-live="polite">
+        <p class="return-status-label">Verifying with Stripe</p>
+        <h1>Confirming your payment…</h1>
+        <p class="muted return-copy">
+          We’re waiting for final webhook confirmation from Stripe before finalizing your order. Please keep this page open for a moment.
+        </p>
+        <div class="return-progress" aria-hidden="true">
+          <span class="return-progress-bar"></span>
+        </div>
+      </div>
+    }
+
+    @case ('confirmed') {
+      @let status = sessionStatus();
+      <div class="return-card return-card-success" role="status" aria-live="polite">
+        <div class="return-status-row">
+          <span class="return-icon return-icon-success" aria-hidden="true"><shop-icon name="check" /></span>
+          <p class="return-status-label">{{ statusLabel() || 'Payment confirmed' }}</p>
+        </div>
+        <h1>Thank you for your order</h1>
+        <p class="muted return-copy">
+          Your payment has been verified and your order is confirmed.
+        </p>
+
+        @if (status) {
+          <dl class="return-details">
+            <div>
+              <dt>Order number</dt>
+              <dd><strong>{{ status.orderNumber }}</strong></dd>
+            </div>
+            <div>
+              <dt>Amount paid</dt>
+              <dd><strong><shop-price [amount]="status.amount" [currency]="status.currency" /></strong></dd>
+            </div>
+            @if (status.completedAt) {
+              <div>
+                <dt>Confirmed</dt>
+                <dd><time [attr.datetime]="status.completedAt">{{ status.completedAt | date: 'medium' }}</time></dd>
+              </div>
+            }
+            @if (order(); as details) {
+              <div>
+                <dt>Shipping method</dt>
+                <dd>{{ details.shippingMethodName }}</dd>
+              </div>
+              <div>
+                <dt>Items</dt>
+                <dd>{{ details.items.length }} {{ details.items.length === 1 ? 'item' : 'items' }}</dd>
+              </div>
+            }
+          </dl>
+        }
+
+        <div class="return-actions">
+          @if (resolvedOrderId(); as orderId) {
+            <a class="button" [routerLink]="['/orders', orderId]">View order details</a>
+          }
+          <a class="button button-outline" routerLink="/shop">Continue shopping</a>
+        </div>
+      </div>
+    }
+
+    @case ('processing') {
+      @let status = sessionStatus();
+      <div class="return-card" role="status" aria-live="polite">
+        <p class="return-status-label">Payment processing</p>
+        <h1>Payment received &amp; processing</h1>
+        <p class="muted return-copy">
+          Your payment has been submitted to Stripe and is currently settling. Your order will confirm automatically once settlement completes.
+        </p>
+
+        @if (status) {
+          <dl class="return-details">
+            <div>
+              <dt>Order number</dt>
+              <dd><strong>{{ status.orderNumber }}</strong></dd>
+            </div>
+            <div>
+              <dt>Amount</dt>
+              <dd><strong><shop-price [amount]="status.amount" [currency]="status.currency" /></strong></dd>
+            </div>
+          </dl>
+        }
+
+        <div class="return-actions">
+          @if (resolvedOrderId(); as orderId) {
+            <a class="button" [routerLink]="['/orders', orderId]">View order details</a>
+          }
+          <a class="button button-outline" routerLink="/orders">Order history</a>
+        </div>
+      </div>
+    }
+
+    @case ('failed') {
+      <div class="return-card return-card-error" role="alert">
+        <div class="return-status-row">
+          <span class="return-icon return-icon-error" aria-hidden="true"><shop-icon name="close" /></span>
+          <p class="return-status-label">Payment failed</p>
+        </div>
+        <h1>We couldn’t complete your payment</h1>
+        <p class="muted return-copy">
+          {{ failureReason() || 'Your payment was not approved by the payment provider. No confirmed charge was applied to this order.' }}
+        </p>
+
+        <div class="return-actions">
+          @if (resolvedOrderId(); as orderId) {
+            <a class="button" [routerLink]="['/orders', orderId]">View order</a>
+          }
+          <a class="button button-outline" routerLink="/cart">Return to shopping bag</a>
+        </div>
+      </div>
+    }
+
+    @case ('expired') {
+      <div class="return-card return-card-error" role="alert">
+        <p class="return-status-label">Session expired</p>
+        <h1>Your payment session expired</h1>
+        <p class="muted return-copy">
+          {{ failureReason() || 'The Stripe Checkout session timed out before payment was completed. You have not been charged.' }}
+        </p>
+
+        <div class="return-actions">
+          @if (resolvedOrderId(); as orderId) {
+            <a class="button" [routerLink]="['/orders', orderId]">View order</a>
+          }
+          <a class="button button-outline" routerLink="/cart">Return to shopping bag</a>
+        </div>
+      </div>
+    }
+
+    @case ('cancelled') {
+      <div class="return-card" role="status" aria-live="polite">
+        <p class="return-status-label">Payment cancelled</p>
+        <h1>This payment was cancelled</h1>
+        <p class="muted return-copy">
+          {{ failureReason() || 'Payment for this order was cancelled and you have not been charged.' }}
+        </p>
+
+        <div class="return-actions">
+          @if (resolvedOrderId(); as orderId) {
+            <a class="button" [routerLink]="['/orders', orderId]">View order</a>
+          }
+          <a class="button button-outline" routerLink="/cart">Return to shopping bag</a>
+        </div>
+      </div>
+    }
+
+    @case ('timeout') {
+      @let status = sessionStatus();
+      <div class="return-card" role="status" aria-live="polite">
+        <p class="return-status-label">Awaiting confirmation</p>
+        <h1>Your payment is still being confirmed by Stripe</h1>
+        <p class="muted return-copy">
+          Stripe is still finalizing confirmation for this checkout session. You can check again now or monitor progress from your order details page.
+        </p>
+
+        @if (status) {
+          <dl class="return-details">
+            <div>
+              <dt>Order number</dt>
+              <dd><strong>{{ status.orderNumber }}</strong></dd>
+            </div>
+            <div>
+              <dt>Current status</dt>
+              <dd>{{ statusLabel() }}</dd>
+            </div>
+          </dl>
+        }
+
+        <div class="return-actions">
+          <button type="button" class="button" (click)="checkAgain()">Check status again</button>
+          @if (resolvedOrderId(); as orderId) {
+            <a class="button button-outline" [routerLink]="['/orders', orderId]">View order details</a>
+          } @else {
+            <a class="button button-outline" routerLink="/orders">View order history</a>
+          }
+        </div>
+      </div>
+    }
+
+    @case ('missing') {
+      <div class="return-card" role="alert">
+        <p class="return-status-label">Missing session reference</p>
+        <h1>We couldn’t identify this checkout session</h1>
+        <p class="muted return-copy">
+          The payment session identifier is missing from the link. Check your order history to verify your latest order status.
+        </p>
+        <div class="return-actions">
+          @if (resolvedOrderId(); as orderId) {
+            <a class="button" [routerLink]="['/orders', orderId]">View order details</a>
+          } @else {
+            <a class="button" routerLink="/orders">View order history</a>
+          }
+          <a class="button button-outline" routerLink="/cart">Return to shopping bag</a>
+        </div>
+      </div>
+    }
+
+    @case ('error') {
+      @let err = loadError();
+      <div class="return-card return-card-error">
+        <h1>Unable to check payment status</h1>
+        <shop-feedback
+          [error]="true"
+          [message]="err?.message || 'We could not verify your payment status right now.'"
+          [retryable]="true"
+          (retry)="checkAgain()" />
+        <div class="return-actions">
+          @if (resolvedOrderId(); as orderId) {
+            <a class="button button-outline" [routerLink]="['/orders', orderId]">View order details</a>
+          } @else {
+            <a class="button button-outline" routerLink="/orders">View order history</a>
+          }
+        </div>
+      </div>
+    }
+  }
+</section>

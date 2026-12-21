@@ -1,0 +1,107 @@
+.order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-end: var(--space-6);
+}
+
+.order-filter-pill {
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  transition: background-color var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard),
+              color var(--duration-fast) var(--ease-standard);
+}
+
+.order-filter-pill:hover {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-strong);
+}
+
+.order-filter-pill[aria-pressed="true"] {
+  background-color: var(--action-primary-bg);
+  color: var(--action-primary-fg);
+  border-color: var(--action-primary-bg);
+}
+
+.order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.order-row {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  align-items: center;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.order-row:hover {
+  border-color: var(--border-default);
+}
+
+.order-row-primary h2 {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 700;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-row-primary h2 a {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.order-row-primary h2 a:hover {
+  color: var(--text-brand);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.order-row-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+}
+
+.order-row-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.order-payment-meta {
+  font-size: var(--text-xs);
+}
+
+.order-row-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+@media (min-width: 864px) {
+  .order-row {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.05fr) auto;
+  }
+
+  .order-row-total {
+    justify-content: flex-end;
+  }
+}

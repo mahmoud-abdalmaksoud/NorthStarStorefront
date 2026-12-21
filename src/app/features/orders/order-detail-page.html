@@ -1,0 +1,257 @@
+<section class="container page-space">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a routerLink="/">Home</a>
+    <a routerLink="/account">Account</a>
+    <a routerLink="/orders">Orders</a>
+    <span aria-current="page">Order details</span>
+  </nav>
+
+  @if (state(); as result) {
+    @switch (result.status) {
+      @case ('loading') {
+        <h1>Order details</h1>
+        <shop-feedback message="Loading order details…" />
+      }
+      @case ('error') {
+        <div class="empty-panel">
+          <h1>Order details</h1>
+          <shop-feedback [message]="result.error.message" [error]="true" [retryable]="true" (retry)="retry.set(retry() + 1)" />
+          <a class="button button-outline" routerLink="/orders">Back to order history</a>
+        </div>
+      }
+      @case ('ready') {
+        @let order = result.data;
+        <div class="order-detail-header">
+          <div>
+            <h1>{{ order.orderNumber }}</h1>
+            <p class="muted order-placed-meta">
+              Placed <time [attr.datetime]="order.createdAt">{{ order.createdAt | date: 'medium' }}</time>
+            </p>
+          </div>
+          <div class="order-detail-badges">
+            <shop-order-status [status]="order.status" />
+            <span class="order-payment-pill">{{ paymentStatusLabel() }}</span>
+          </div>
+        </div>
+
+        @if (placedPayment(); as payment) {
+          <div class="order-banner order-banner-success" role="status">
+            @if (isCod()) {
+              <strong>Order confirmed — Cash on Delivery.</strong>
+              Your order <code>{{ order.orderNumber }}</code> has been placed.
+              Payment of <strong><shop-price [amount]="order.totalAmount" [currency]="order.currency" /></strong> will be collected in cash when your order arrives.
+            } @else {
+              <strong>Order placed.</strong>
+              Your stock has been reserved and payment initiation was created ({{ payment.provider }}, reference <code>{{ payment.paymentIntentId }}</code>).
+              Payment confirmation updates automatically once verified by the payment provider.
+            }
+          </div>
+        } @else if (isCod() && orderStatus() !== 'Cancelled' && orderStatus() !== 'Refunded') {
+          <div class="order-banner" role="status">
+            <strong>Cash on Delivery:</strong>
+            @if (paymentStatusLabel().startsWith('Paid')) {
+              Cash payment of <strong><shop-price [amount]="order.totalAmount" [currency]="order.currency" /></strong> has been collected.
+            } @else {
+              Payment of <strong><shop-price [amount]="order.totalAmount" [currency]="order.currency" /></strong> will be collected in cash upon delivery.
+            }
+          </div>
+        }
+
+        @if (cancelSuccess()) {
+          <div class="order-banner" role="status">{{ cancelSuccess() }}</div>
+        }
+
+        @if (order.cancellationReason) {
+          <div class="order-banner order-banner-error" role="status">
+            <strong>Cancelled:</strong> {{ order.cancellationReason }}
+          </div>
+        }
+
+        @if (paymentFailureReason(); as failureReason) {
+          <div class="order-banner order-banner-error" role="status">
+            <strong>Payment issue:</strong> {{ failureReason }}
+          </div>
+        }
+
+        @if (order.refundReason || isRefunded()) {
+          <div class="order-banner" role="status">
+            <strong>Refunded:</strong>
+            {{ order.refundReason || 'Payment for this order has been refunded.' }}
+            @if (payment()?.refundId; as refundId) {
+              <span> (reference <code>{{ refundId }}</code>)</span>
+            }
+          </div>
+        }
+
+        @if (timeline().length) {
+          <ol class="order-timeline" aria-label="Order progress">
+            @for (step of timeline(); track step.key) {
+              <li class="order-step" [class.is-reached]="step.reached" [class.is-current]="step.current"
+                [attr.aria-current]="step.current ? 'step' : null">
+                <span class="order-step-marker" aria-hidden="true"></span>
+                <span class="order-step-label">{{ step.label }}</span>
+              </li>
+            }
+          </ol>
+        }
+
+        <div class="order-detail-layout">
+          <div class="order-detail-main">
+            <section class="order-block" aria-labelledby="items-heading">
+              <h2 id="items-heading">Items</h2>
+              <ul class="bag-items" aria-label="Ordered items">
+                @for (item of order.items; track item.id) {
+                  <li class="bag-item">
+                    <a class="product-media bag-image" [routerLink]="['/products', item.productId]" [attr.aria-label]="item.productName">
+                      <shop-product-image [url]="item.imageUrl" />
+                    </a>
+                    <div class="bag-item-copy">
+                      <h3><a [routerLink]="['/products', item.productId]">{{ item.productName }}</a></h3>
+                      <p class="muted">
+                        SKU {{ item.effectiveSku }}@if (variantLabel(item.size, item.color); as label) {<span>, {{ label }}</span>}
+                      </p>
+                      <p class="muted"><shop-price [amount]="item.unitPrice" [currency]="item.currency || order.currency" /> × {{ item.quantity }}</p>
+                    </div>
+                    <strong class="bag-item-line-total"><shop-price [amount]="item.lineTotal" [currency]="item.currency || order.currency" /></strong>
+                  </li>
+                }
+              </ul>
+            </section>
+
+            <div class="order-addresses">
+              <section class="order-block order-info-card" aria-labelledby="shipping-heading">
+                <h2 id="shipping-heading">Shipping address</h2>
+                <address class="order-address">
+                  <strong>{{ order.shippingAddress.recipientName }}</strong>
+                  <span>{{ order.shippingAddress.line1 }}</span>
+                  @if (order.shippingAddress.line2) { <span>{{ order.shippingAddress.line2 }}</span> }
+                  <span>
+                    {{ order.shippingAddress.city }}@if (order.shippingAddress.stateOrProvince) {, {{ order.shippingAddress.stateOrProvince }}} {{ order.shippingAddress.postalCode }}
+                  </span>
+                  <span>{{ order.shippingAddress.country }}</span>
+                  @if (order.shippingAddress.phone) { <span>{{ order.shippingAddress.phone }}</span> }
+                </address>
+              </section>
+
+              @if (order.billingAddress; as billing) {
+                <section class="order-block order-info-card" aria-labelledby="billing-heading">
+                  <h2 id="billing-heading">Billing address</h2>
+                  <address class="order-address">
+                    <strong>{{ billing.recipientName }}</strong>
+                    <span>{{ billing.line1 }}</span>
+                    @if (billing.line2) { <span>{{ billing.line2 }}</span> }
+                    <span>
+                      {{ billing.city }}@if (billing.stateOrProvince) {, {{ billing.stateOrProvince }}} {{ billing.postalCode }}
+                    </span>
+                    <span>{{ billing.country }}</span>
+                    @if (billing.phone) { <span>{{ billing.phone }}</span> }
+                  </address>
+                </section>
+              }
+            </div>
+
+            @if (order.shippingCarrier || order.shippingTrackingNumber) {
+              <section class="order-block order-info-card" aria-labelledby="tracking-heading">
+                <h2 id="tracking-heading">Shipment tracking</h2>
+                <p class="order-tracking-line">
+                  @if (order.shippingCarrier) { <strong>{{ order.shippingCarrier }}</strong> }
+                  @if (order.shippingTrackingNumber) { <span> — Tracking number <code>{{ order.shippingTrackingNumber }}</code></span> }
+                </p>
+                @if (order.shippedAt) {
+                  <p class="muted">Shipped <time [attr.datetime]="order.shippedAt">{{ order.shippedAt | date: 'medium' }}</time></p>
+                }
+              </section>
+            }
+          </div>
+
+          <aside class="bag-summary order-summary-box" aria-labelledby="receipt-heading">
+            <h2 id="receipt-heading">Receipt summary</h2>
+            <dl class="checkout-totals">
+              <div>
+                <dt>Subtotal</dt>
+                <dd><shop-price [amount]="order.subtotal" [currency]="order.currency" /></dd>
+              </div>
+              @if (order.discountAmount > 0) {
+                <div class="checkout-discount">
+                  <dt>Discount @if (order.couponCode) { ({{ order.couponCode }}) }</dt>
+                  <dd>−<shop-price [amount]="order.discountAmount" [currency]="order.currency" /></dd>
+                </div>
+              }
+              <div>
+                <dt>{{ order.shippingMethodName }}</dt>
+                <dd>
+                  @if (order.shippingCost === 0) { Free } @else { <shop-price [amount]="order.shippingCost" [currency]="order.currency" /> }
+                </dd>
+              </div>
+              <div>
+                <dt>Tax</dt>
+                <dd><shop-price [amount]="order.taxAmount" [currency]="order.currency" /></dd>
+              </div>
+              <div class="checkout-grand-total">
+                <dt>Total ({{ order.currency }})</dt>
+                <dd><strong><shop-price [amount]="order.totalAmount" [currency]="order.currency" /></strong></dd>
+              </div>
+              <div>
+                <dt>Payment method</dt>
+                <dd>{{ paymentMethodLabel() }}</dd>
+              </div>
+              <div>
+                <dt>Payment status</dt>
+                <dd>{{ paymentStatusLabel() }}</dd>
+              </div>
+            </dl>
+
+            @if (order.reservationExpiresAt && canCancel() && !isCod()) {
+              <p class="muted">
+                Stock reservation holds until <time [attr.datetime]="order.reservationExpiresAt">{{ order.reservationExpiresAt | date: 'shortTime' }}</time>.
+              </p>
+            }
+
+            @if (canCompletePayment()) {
+              <div class="order-payment-action">
+                <button type="button" class="button button-full" [disabled]="paying() || cancelling()" (click)="completePayment(order.id)">
+                  {{ paying() ? 'Redirecting to Stripe…' : 'Complete payment' }}
+                </button>
+                @if (paying()) {
+                  <shop-feedback message="Redirecting to secure Stripe Checkout…" />
+                }
+                @if (payError()) {
+                  <shop-feedback [error]="true" [message]="payError()" />
+                }
+              </div>
+            }
+
+            @if (canCancel()) {
+              @if (!cancelOpen()) {
+                <button type="button" class="button button-outline button-full" [disabled]="paying()" (click)="openCancel()">Cancel order</button>
+              } @else {
+                <form class="stack-form order-cancel-form" (submit)="confirmCancel($event, order.id)" novalidate>
+                  <label for="cancel-reason">Reason for cancellation</label>
+                  <input id="cancel-reason" type="text" [formField]="cancelForm.reason"
+                    [attr.aria-invalid]="cancelForm.reason().touched() && cancelForm.reason().invalid()"
+                    aria-describedby="cancel-reason-err">
+                  <div id="cancel-reason-err" class="field-error" aria-live="polite">
+                    @if (cancelForm.reason().touched()) {
+                      @for (err of cancelForm.reason().errors(); track err.kind) { <span>{{ err.message }}</span> }
+                    }
+                  </div>
+                  @if (cancelError()) {
+                    <shop-feedback [error]="true" [message]="cancelError()" />
+                  }
+                  <div class="order-cancel-actions">
+                    <button type="submit" class="button button-danger" [disabled]="cancelling()">
+                      {{ cancelling() ? 'Cancelling…' : 'Confirm cancellation' }}
+                    </button>
+                    <button type="button" class="text-link" [disabled]="cancelling()" (click)="closeCancel()">Keep order</button>
+                  </div>
+                </form>
+              }
+            }
+
+            <a class="text-link" routerLink="/orders">Back to order history</a>
+          </aside>
+        </div>
+      }
+    }
+  }
+</section>
