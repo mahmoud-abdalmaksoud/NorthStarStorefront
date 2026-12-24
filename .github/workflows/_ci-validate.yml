@@ -1,0 +1,137 @@
+name: Reusable CI Validation
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Optional Git ref or commit SHA to check out'
+        required: false
+        type: string
+        default: ''
+      artifact-name:
+        description: 'Name of the uploaded production build artifact'
+        required: false
+        type: string
+        default: 'angular-production-build'
+      retention-days:
+        description: 'Artifact retention period in days'
+        required: false
+        type: number
+        default: 7
+
+permissions: {}
+
+jobs:
+  validate-and-build:
+    name: Validate, Test & Build (Angular 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up Node.js 24 LTS
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Verify runtime versions
+        run: |
+          node -v
+          npm -v
+
+      - name: Install dependencies deterministically
+        run: npm ci --no-audit --no-fund
+
+      - name: Run linter (if configured) and strict TypeScript checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          if node -e "const pkg = require('./package.json'); process.exit(pkg.scripts && pkg.scripts.lint ? 0 : 1)"; then
+            echo "Running configured npm lint script..."
+            npm run lint
+          else
+            echo "::notice::No lint script configured in package.json; running strict TypeScript checks."
+          fi
+          node ./node_modules/typescript/bin/tsc --noEmit -p tsconfig.app.json
+          node ./node_modules/typescript/bin/tsc --noEmit -p tsconfig.spec.json
+
+      - name: Run Angular unit tests
+        run: npm test
+
+      - name: Build Angular production bundle
+        run: npm run build -- --configuration=production
+
+      - name: Validate and stage production build output
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BROWSER_DIR="dist/ecommerce-frontend/browser"
+          STAGED_DIR="dist/deployable-browser"
+
+          if [ ! -d "${BROWSER_DIR}" ]; then
+            echo "::error::Expected Angular browser output directory '${BROWSER_DIR}' was not generated."
+            exit 1
+          fi
+
+          rm -rf "${STAGED_DIR}"
+          mkdir -p "${STAGED_DIR}"
+          cp -R "${BROWSER_DIR}/." "${STAGED_DIR}/"
+
+          # Angular outputMode=server emits index.csr.html for browser SPA fallback; normalize to index.html
+          if [ -f "${STAGED_DIR}/index.csr.html" ] && [ ! -f "${STAGED_DIR}/index.html" ]; then
+            cp "${STAGED_DIR}/index.csr.html" "${STAGED_DIR}/index.html"
+          fi
+          rm -f "${STAGED_DIR}/index.csr.html"
+
+          if [ ! -s "${STAGED_DIR}/index.html" ]; then
+            echo "::error::Missing or empty index.html in staged production build."
+            exit 1
+          fi
+
+          if ! grep -q '<app-root>' "${STAGED_DIR}/index.html"; then
+            echo "::error::Staged index.html does not contain expected <app-root> mount element."
+            exit 1
+          fi
+
+          if ! compgen -G "${STAGED_DIR}/main-*.js" > /dev/null; then
+            echo "::error::Expected hashed main-*.js bundle not found in production output."
+            exit 1
+          fi
+
+          if ! compgen -G "${STAGED_DIR}/styles-*.css" > /dev/null; then
+            echo "::error::Expected hashed styles-*.css bundle not found in production output."
+            exit 1
+          fi
+
+          if find "${STAGED_DIR}" -type f -name '*.map' | grep -q .; then
+            echo "::error::Unexpected source map (*.map) files found in production output."
+            exit 1
+          fi
+
+          if [ -d "${STAGED_DIR}/node_modules" ]; then
+            echo "::error::Unexpected node_modules directory found in production output."
+            exit 1
+          fi
+
+          echo "Production build validation passed."
+          echo "Total files: $(find "${STAGED_DIR}" -type f | wc -l)"
+          echo "Total size:  $(du -sh "${STAGED_DIR}" | cut -f1)"
+
+      - name: Upload production build artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: dist/deployable-browser/
+          retention-days: ${{ inputs.retention-days }}
+          if-no-files-found: error
+          include-hidden-files: false

@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci-validation:
+    name: CI Validation
+    uses: ./.github/workflows/_ci-validate.yml
+    permissions:
+      contents: read
+    with:
+      artifact-name: angular-production-build
+      retention-days: 7

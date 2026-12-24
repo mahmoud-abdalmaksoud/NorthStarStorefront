@@ -1,0 +1,542 @@
+name: Release & Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Semantic version to release (MAJOR.MINOR.PATCH, e.g. 1.0.0 — without leading v)'
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-pipeline
+  cancel-in-progress: false
+
+jobs:
+  validate-release:
+    name: Validate Release Request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      tag: ${{ steps.validate.outputs.tag }}
+      major: ${{ steps.validate.outputs.major }}
+      minor: ${{ steps.validate.outputs.minor }}
+      commit_sha: ${{ steps.validate.outputs.commit_sha }}
+      image_name: ${{ steps.validate.outputs.image_name }}
+
+    steps:
+      - name: Checkout repository with full history and tags
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Validate SemVer, branch, commit, and tag/release uniqueness
+        id: validate
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REF_NAME_VAL: ${{ github.ref }}
+          GITHUB_SHA_VAL: ${{ github.sha }}
+          GITHUB_REPOSITORY_VAL: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          # 1. Enforce releases originate from main branch only
+          if [ "${GITHUB_REF_NAME_VAL}" != "refs/heads/main" ]; then
+            echo "::error::Releases must be triggered from the 'main' branch (current ref: ${GITHUB_REF_NAME_VAL})."
+            exit 1
+          fi
+
+          # 2. Enforce strict SemVer 2.0.0 stable format (MAJOR.MINOR.PATCH)
+          if [[ ! "${INPUT_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Invalid semantic version '${INPUT_VERSION}'. Expected strict MAJOR.MINOR.PATCH format (e.g. 1.0.0, without a leading 'v')."
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          TAG="v${MAJOR}.${MINOR}.${PATCH}"
+
+          # 3. Verify HEAD matches commit SHA and belongs to origin/main
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ "${HEAD_SHA}" != "${GITHUB_SHA_VAL}" ]; then
+            echo "::error::Checked-out HEAD (${HEAD_SHA}) does not match expected commit SHA (${GITHUB_SHA_VAL})."
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor "${GITHUB_SHA_VAL}" origin/main; then
+            echo "::error::Commit ${GITHUB_SHA_VAL} is not an ancestor of origin/main."
+            exit 1
+          fi
+
+          # 4. Prevent duplicate Git tags (check both local and remote)
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::Git tag '${TAG}' already exists locally."
+            exit 1
+          fi
+
+          if [ -n "$(git ls-remote --tags origin "refs/tags/${TAG}")" ]; then
+            echo "::error::Git tag '${TAG}' already exists on origin."
+            exit 1
+          fi
+
+          # 5. Prevent duplicate GitHub Releases
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY_VAL}" >/dev/null 2>&1; then
+            echo "::error::GitHub Release '${TAG}' already exists."
+            exit 1
+          fi
+
+          IMAGE_NAME="ghcr.io/$(echo "${GITHUB_REPOSITORY_VAL}" | tr '[:upper:]' '[:lower:]')"
+
+          {
+            echo "version=${INPUT_VERSION}"
+            echo "tag=${TAG}"
+            echo "major=${MAJOR}"
+            echo "minor=${MINOR}"
+            echo "commit_sha=${GITHUB_SHA_VAL}"
+            echo "image_name=${IMAGE_NAME}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Validated release request: ${TAG} at commit ${GITHUB_SHA_VAL} -> ${IMAGE_NAME}"
+
+  ci-validate:
+    name: CI Validation & Production Build
+    needs: [validate-release]
+    uses: ./.github/workflows/_ci-validate.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ needs.validate-release.outputs.commit_sha }}
+      artifact-name: release-angular-build-${{ needs.validate-release.outputs.tag }}
+      retention-days: 3
+
+  package-release:
+    name: Package Angular Production ZIP & Checksum
+    needs: [validate-release, ci-validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Download validated Angular production build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-angular-build-${{ needs.validate-release.outputs.tag }}
+          path: staged-build
+
+      - name: Create ZIP package, verify contents, and generate SHA-256 checksum
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          ZIP_NAME="angular-app-${RELEASE_TAG}.zip"
+          SHA_NAME="${ZIP_NAME}.sha256"
+
+          rm -rf dist-package
+          mkdir -p dist-package
+
+          # Package only deployable production browser output from archive root
+          (
+            cd staged-build
+            zip -r -9 "../dist-package/${ZIP_NAME}" . \
+              -x "node_modules/*" "*/node_modules/*" "*.map" "*.tmp" "*.bak" ".DS_Store" "Thumbs.db"
+          )
+
+          # Verify ZIP archive structural integrity
+          unzip -t "dist-package/${ZIP_NAME}" >/dev/null
+
+          # Inspect and validate ZIP contents
+          CONTENTS="$(unzip -Z1 "dist-package/${ZIP_NAME}")"
+          echo "--- ZIP Contents (${ZIP_NAME}) ---"
+          echo "${CONTENTS}"
+
+          echo "${CONTENTS}" | grep -qx 'index.html' || {
+            echo "::error::ZIP archive is missing root index.html."
+            exit 1
+          }
+          echo "${CONTENTS}" | grep -Eq '^main-[A-Za-z0-9_-]+\.js$' || {
+            echo "::error::ZIP archive is missing hashed main-*.js bundle."
+            exit 1
+          }
+          echo "${CONTENTS}" | grep -Eq '^styles-[A-Za-z0-9_-]+\.css$' || {
+            echo "::error::ZIP archive is missing hashed styles-*.css bundle."
+            exit 1
+          }
+          if echo "${CONTENTS}" | grep -Eq '(^|/)node_modules/|\.map$|(^|/)\.git/|(^|/)\.env'; then
+            echo "::error::ZIP archive contains forbidden files (node_modules, source maps, .git, or .env)."
+            exit 1
+          fi
+
+          # Generate and verify SHA-256 checksum file
+          (
+            cd dist-package
+            sha256sum "${ZIP_NAME}" > "${SHA_NAME}"
+            sha256sum -c "${SHA_NAME}"
+            cat "${SHA_NAME}"
+          )
+
+      - name: Upload release package artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-package-${{ needs.validate-release.outputs.tag }}
+          path: dist-package/
+          retention-days: 3
+          if-no-files-found: error
+
+  validate-docker:
+    name: Build & Validate Docker Image
+    needs: [validate-release, ci-validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout validated commit
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.validate-release.outputs.commit_sha }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f7ce87c1d6bead3e36075b2ce75da1f6cc28aaca # v3.9.0
+
+      - name: Generate OCI metadata labels
+        id: meta
+        uses: docker/metadata-action@318604b99e75e41977312d83839a89be02ca4893 # v5.9.0
+        with:
+          images: local-validate/northstar-storefront
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ needs.validate-release.outputs.tag }}
+          labels: |
+            org.opencontainers.image.title=NorthStar Storefront (Angular 22)
+            org.opencontainers.image.description=Production static Nginx container for NorthStar customer storefront SPA
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.validate-release.outputs.tag }}
+            org.opencontainers.image.revision=${{ needs.validate-release.outputs.commit_sha }}
+
+      - name: Build Docker image locally (no push)
+        uses: docker/build-push-action@4f58ea79222b3b9dc2c8bbdd6debcef730109a75 # v6.9.0
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            OCI_SOURCE=${{ github.server_url }}/${{ github.repository }}
+            OCI_VERSION=${{ needs.validate-release.outputs.tag }}
+            OCI_REVISION=${{ needs.validate-release.outputs.commit_sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify image metadata and runtime hygiene
+        shell: bash
+        env:
+          IMAGE_REF: local-validate/northstar-storefront:${{ needs.validate-release.outputs.tag }}
+          EXPECTED_VERSION: ${{ needs.validate-release.outputs.tag }}
+          EXPECTED_REVISION: ${{ needs.validate-release.outputs.commit_sha }}
+          EXPECTED_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          # Validate OCI metadata labels
+          LABEL_SOURCE="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "${IMAGE_REF}")"
+          LABEL_VERSION="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "${IMAGE_REF}")"
+          LABEL_REVISION="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "${IMAGE_REF}")"
+          LABEL_CREATED="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.created"}}' "${IMAGE_REF}")"
+          LABEL_DESC="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.description"}}' "${IMAGE_REF}")"
+          IMG_USER="$(docker image inspect --format '{{.Config.User}}' "${IMAGE_REF}")"
+
+          echo "OCI source:      ${LABEL_SOURCE}"
+          echo "OCI version:     ${LABEL_VERSION}"
+          echo "OCI revision:    ${LABEL_REVISION}"
+          echo "OCI created:     ${LABEL_CREATED}"
+          echo "OCI description: ${LABEL_DESC}"
+          echo "Container user:  ${IMG_USER}"
+
+          test "${LABEL_SOURCE}" = "${EXPECTED_SOURCE}"
+          test "${LABEL_VERSION}" = "${EXPECTED_VERSION}"
+          test "${LABEL_REVISION}" = "${EXPECTED_REVISION}"
+          test -n "${LABEL_CREATED}" && test "${LABEL_CREATED}" != "unknown"
+          test -n "${LABEL_DESC}"
+          test "${IMG_USER}" = "nginx"
+
+          # Verify no Node.js runtime, node_modules, or source maps exist in runtime image
+          docker run --rm --entrypoint /bin/sh "${IMAGE_REF}" -c '
+            set -eu
+            if command -v node >/dev/null 2>&1; then echo "ERROR: node binary present in runtime image"; exit 1; fi
+            if command -v npm >/dev/null 2>&1; then echo "ERROR: npm binary present in runtime image"; exit 1; fi
+            if [ -d /usr/share/nginx/html/node_modules ]; then echo "ERROR: node_modules present"; exit 1; fi
+            if find /usr/share/nginx/html -type f -name "*.map" | grep -q .; then echo "ERROR: source maps present"; exit 1; fi
+            test -s /usr/share/nginx/html/index.html
+          '
+
+      - name: Run container and validate Nginx, HTTP, SPA routing, headers, and logs
+        shell: bash
+        env:
+          IMAGE_REF: local-validate/northstar-storefront:${{ needs.validate-release.outputs.tag }}
+          CONTAINER_NAME: northstar-release-validate
+        run: |
+          set -euo pipefail
+
+          docker run -d \
+            --name "${CONTAINER_NAME}" \
+            -p 127.0.0.1:18080:8080 \
+            "${IMAGE_REF}"
+
+          # Wait for container HEALTHCHECK to become healthy
+          STATUS="starting"
+          for i in $(seq 1 30); do
+            STATUS="$(docker inspect --format '{{.State.Health.Status}}' "${CONTAINER_NAME}")"
+            echo "Health check attempt ${i}: ${STATUS}"
+            if [ "${STATUS}" = "healthy" ]; then
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "${STATUS}" != "healthy" ]; then
+            echo "::error::Container failed to reach healthy state (last status: ${STATUS})."
+            docker logs "${CONTAINER_NAME}" || true
+            exit 1
+          fi
+
+          # 1. Validate /healthz endpoint
+          HEALTH_BODY="$(curl -fsS http://127.0.0.1:18080/healthz)"
+          test "${HEALTH_BODY}" = "healthy"
+
+          # 2. Validate root / serves Angular shell without aggressive caching
+          ROOT_HEADERS="$(curl -fsSI http://127.0.0.1:18080/)"
+          echo "${ROOT_HEADERS}" | grep -qi 'cache-control:.*no-cache'
+          echo "${ROOT_HEADERS}" | grep -qi 'x-content-type-options:.*nosniff'
+          ROOT_BODY="$(curl -fsS http://127.0.0.1:18080/)"
+          echo "${ROOT_BODY}" | grep -q '<app-root>'
+
+          # 3. Validate Angular client-side SPA routes fall back to index.html with HTTP 200
+          for route in "/shop" "/products/demo-item" "/cart"; do
+            CODE="$(curl -sS -o /tmp/route.html -w '%{http_code}' "http://127.0.0.1:18080${route}")"
+            echo "GET ${route} -> HTTP ${CODE}"
+            test "${CODE}" = "200"
+            grep -q '<app-root>' /tmp/route.html
+          done
+
+          # 4. Validate content-hashed JS asset receives immutable cache header
+          MAIN_BUNDLE="$(echo "${ROOT_BODY}" | grep -oE -m 1 'main-[A-Za-z0-9_-]+\.js')"
+          test -n "${MAIN_BUNDLE}"
+          ASSET_HEADERS="$(curl -fsSI "http://127.0.0.1:18080/${MAIN_BUNDLE}")"
+          echo "${ASSET_HEADERS}" | grep -qi 'cache-control:.*immutable'
+
+          # 5. Inspect container logs for Nginx errors
+          LOGS="$(docker logs "${CONTAINER_NAME}" 2>&1)"
+          echo "--- Container Logs ---"
+          echo "${LOGS}"
+          if echo "${LOGS}" | grep -E '\[(emerg|alert|crit|error)\]'; then
+            echo "::error::Nginx emitted error-level log entries during validation."
+            exit 1
+          fi
+
+      - name: Stop and remove validation container
+        if: always()
+        shell: bash
+        run: |
+          docker rm -f northstar-release-validate >/dev/null 2>&1 || true
+
+  publish-github-release:
+    name: Tag & Publish GitHub Release
+    needs: [validate-release, ci-validate, package-release, validate-docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout validated commit
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.validate-release.outputs.commit_sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: true
+
+      - name: Download verified release package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-package-${{ needs.validate-release.outputs.tag }}
+          path: dist-package
+
+      - name: Re-verify package integrity and tag uniqueness before publishing
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY_VAL: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          (
+            cd dist-package
+            sha256sum -c "angular-app-${RELEASE_TAG}.zip.sha256"
+          )
+
+          if [ -n "$(git ls-remote --tags origin "refs/tags/${RELEASE_TAG}")" ]; then
+            echo "::error::Aborting publish: Git tag '${RELEASE_TAG}' was created concurrently."
+            exit 1
+          fi
+
+          if gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY_VAL}" >/dev/null 2>&1; then
+            echo "::error::Aborting publish: GitHub Release '${RELEASE_TAG}' already exists."
+            exit 1
+          fi
+
+      - name: Create and push annotated Git tag
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+          COMMIT_SHA: ${{ needs.validate-release.outputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${RELEASE_TAG}" "${COMMIT_SHA}" -m "Release ${RELEASE_TAG}"
+          git push origin "refs/tags/${RELEASE_TAG}"
+
+      - name: Create GitHub Release and upload assets
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+          IMAGE_NAME: ${{ needs.validate-release.outputs.image_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY_VAL: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          ZIP_FILE="dist-package/angular-app-${RELEASE_TAG}.zip"
+          SHA_FILE="dist-package/angular-app-${RELEASE_TAG}.zip.sha256"
+          CHECKSUM="$(cat "${SHA_FILE}")"
+
+          NOTES_FILE="$(mktemp)"
+          cat <<EOF > "${NOTES_FILE}"
+          ## Release Artifacts
+
+          - Production bundle: \`angular-app-${RELEASE_TAG}.zip\`
+          - SHA-256 checksum: \`${CHECKSUM}\`
+          - Container image: \`${IMAGE_NAME}:${RELEASE_TAG}\`
+          EOF
+
+          gh release create "${RELEASE_TAG}" \
+            "${ZIP_FILE}" \
+            "${SHA_FILE}" \
+            --repo "${GITHUB_REPOSITORY_VAL}" \
+            --verify-tag \
+            --title "${RELEASE_TAG}" \
+            --notes-file "${NOTES_FILE}" \
+            --generate-notes
+
+  publish-ghcr-image:
+    name: Publish & Verify Docker Image in GHCR
+    needs: [validate-release, validate-docker, publish-github-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout validated commit
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.validate-release.outputs.commit_sha }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f7ce87c1d6bead3e36075b2ce75da1f6cc28aaca # v3.9.0
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate GHCR tags and OCI metadata labels
+        id: meta
+        uses: docker/metadata-action@318604b99e75e41977312d83839a89be02ca4893 # v5.9.0
+        with:
+          images: ${{ needs.validate-release.outputs.image_name }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ needs.validate-release.outputs.tag }}
+            type=raw,value=${{ needs.validate-release.outputs.major }}.${{ needs.validate-release.outputs.minor }}
+            type=raw,value=${{ needs.validate-release.outputs.major }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=NorthStar Storefront (Angular 22)
+            org.opencontainers.image.description=Production static Nginx container for NorthStar customer storefront SPA
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.validate-release.outputs.tag }}
+            org.opencontainers.image.revision=${{ needs.validate-release.outputs.commit_sha }}
+
+      - name: Build and push versioned Docker image to GHCR
+        id: push
+        uses: docker/build-push-action@4f58ea79222b3b9dc2c8bbdd6debcef730109a75 # v6.9.0
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            OCI_SOURCE=${{ github.server_url }}/${{ github.repository }}
+            OCI_VERSION=${{ needs.validate-release.outputs.tag }}
+            OCI_REVISION=${{ needs.validate-release.outputs.commit_sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify all published GHCR image tags exist
+        shell: bash
+        env:
+          IMAGE_NAME: ${{ needs.validate-release.outputs.image_name }}
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
+          MAJOR: ${{ needs.validate-release.outputs.major }}
+          MINOR: ${{ needs.validate-release.outputs.minor }}
+          IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+
+          for tag in "${RELEASE_TAG}" "${MAJOR}.${MINOR}" "${MAJOR}" "latest"; do
+            echo "Verifying ${IMAGE_NAME}:${tag} ..."
+            docker buildx imagetools inspect "${IMAGE_NAME}:${tag}" >/dev/null
+            echo "Verified: ${IMAGE_NAME}:${tag}"
+          done
+
+          {
+            echo "## Release ${RELEASE_TAG} Published"
+            echo ""
+            echo "- **Git Tag & Release:** \`${RELEASE_TAG}\`"
+            echo "- **ZIP Asset:** \`angular-app-${RELEASE_TAG}.zip\` + \`.sha256\`"
+            echo "- **GHCR Digest:** \`${IMAGE_DIGEST}\`"
+            echo "- **Published Image Tags:**"
+            echo "  - \`${IMAGE_NAME}:${RELEASE_TAG}\`"
+            echo "  - \`${IMAGE_NAME}:${MAJOR}.${MINOR}\`"
+            echo "  - \`${IMAGE_NAME}:${MAJOR}\`"
+            echo "  - \`${IMAGE_NAME}:latest\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
